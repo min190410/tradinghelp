@@ -1,0 +1,29 @@
+name: 처음 점검 (API 응답 확인)
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: 각 API 응답 저장
+        env:
+          LS_APP_KEY: ${{ secrets.LS_APP_KEY }}
+          LS_APP_SECRET: ${{ secrets.LS_APP_SECRET }}
+          KRX_API_KEY: ${{ secrets.KRX_API_KEY }}
+        run: python -m app.main --probe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: probe
+          path: data/probe/
+          retention-days: 1
