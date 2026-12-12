@@ -57,6 +57,8 @@ def save_daily(new_rows):
                     if str(prev.get(k) or "") != str("" if r.get(k) is None else r.get(k))}
             if diff:
                 _log(f"daily {r['date']} 변경 {diff}")
+        if prev:  # 새 값이 비어 있으면(KRX 휴무 등) 이미 받아 둔 확정값을 지우지 않는다
+            r = {k: (prev.get(k) if (r.get(k) is None and prev.get(k) not in (None, "")) else r.get(k)) for k in set(r) | set(prev)}
         old[r["date"]] = r
     _write("daily.csv", DAILY_COLS, [old[k] for k in sorted(old)])
 
