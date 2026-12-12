@@ -351,7 +351,13 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None):
                             ("near_call", resist, "콜 미결 집중"), ("far_call", resist, "콜 미결 최대")):
         r = (peaks or {}).get(key)
         if r:
-            bucket.append({"kospi": round(r["strike"] * ratio), "why": f"{nm} {k(r['strike'])}"})
+            sd = opt.get("put" if "put" in key else "call") or {}
+            tag = ""
+            if any(x["strike"] == r["strike"] for x in sd.get("bought") or []):
+                tag = " · 외인은 보험 매수 쪽" if "put" in key else " · 외인은 매수 쪽"
+            elif any(x["strike"] == r["strike"] for x in sd.get("sold") or []):
+                tag = " · 외인 매도 추정"
+            bucket.append({"kospi": round(r["strike"] * ratio), "why": f"{nm} {k(r['strike'])}{tag}"})
     if avg_k:
         (support if kospi >= avg_k else resist).append(
             {"kospi": round(avg_k), "why": "외인 선물 평단" + ("" if kospi >= avg_k else "·본전 매물대")})
