@@ -1,0 +1,411 @@
+{
+ "packet": {
+  "date": "20261211",
+  "is_futures_expiry": false,
+  "market": {
+   "kospi": 5064.32,
+   "kospi200": 776.22,
+   "futures_close": 773.6,
+   "kospi_per_k200": 6.5243
+  },
+  "futures": {
+   "cum_contracts": 2990,
+   "cum_amount_eok": 5738,
+   "avg_price": 767.6,
+   "avg_price_kospi": 5008,
+   "avg_price_reliable": false,
+   "pnl_eok": 45,
+   "last3": {
+    "contracts": 2990,
+    "amount_eok": 5738
+   },
+   "today": {
+    "contracts": 2990,
+    "amount_eok": 5738
+   },
+   "from_peak_pct": 0.0,
+   "signals": {
+    "F1": "중립",
+    "F2": "해당 없음",
+    "F3": "순매수·강함",
+    "F4": "없음",
+    "F5": "미확인"
+   }
+  },
+  "rollover": {
+   "R1": "해당 없음",
+   "R2": "해당 없음"
+  },
+  "options": {
+   "monthly": {
+    "name": "월물 1월",
+    "basis": "합계 기준",
+    "oi_peaks": {
+     "near_put": {
+      "strike": 750.0,
+      "kospi": 4893,
+      "oi": 2989.0
+     },
+     "far_put": {
+      "strike": 750.0,
+      "kospi": 4893,
+      "oi": 2989.0
+     },
+     "near_call": {
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 1850.0
+     },
+     "far_call": {
+      "strike": 850.0,
+      "kospi": 5546,
+      "oi": 1886.0
+     }
+    },
+    "walls": [],
+    "increases": [
+     {
+      "side": "call",
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 1850.0,
+      "chg": 454.0,
+      "share_pct": 22
+     },
+     {
+      "side": "call",
+      "strike": 780.0,
+      "kospi": 5089,
+      "oi": 360.0,
+      "chg": 351.0,
+      "share_pct": 17
+     },
+     {
+      "side": "call",
+      "strike": 785.0,
+      "kospi": 5122,
+      "oi": 239.0,
+      "chg": 236.0,
+      "share_pct": 11
+     },
+     {
+      "side": "call",
+      "strike": 840.0,
+      "kospi": 5480,
+      "oi": 822.0,
+      "chg": 95.0,
+      "share_pct": 5
+     },
+     {
+      "side": "call",
+      "strike": 822.5,
+      "kospi": 5366,
+      "oi": 101.0,
+      "chg": 93.0,
+      "share_pct": 4
+     },
+     {
+      "side": "put",
+      "strike": 785.0,
+      "kospi": 5122,
+      "oi": 367.0,
+      "chg": 348.0,
+      "share_pct": 18
+     },
+     {
+      "side": "put",
+      "strike": 700.0,
+      "kospi": 4567,
+      "oi": 1196.0,
+      "chg": 300.0,
+      "share_pct": 15
+     },
+     {
+      "side": "put",
+      "strike": 750.0,
+      "kospi": 4893,
+      "oi": 2989.0,
+      "chg": 263.0,
+      "share_pct": 13
+     },
+     {
+      "side": "put",
+      "strike": 787.5,
+      "kospi": 5138,
+      "oi": 235.0,
+      "chg": 226.0,
+      "share_pct": 11
+     },
+     {
+      "side": "put",
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 1442.0,
+      "chg": 160.0,
+      "share_pct": 8
+     }
+    ],
+    "foreign_position": {
+     "call": {
+      "foreign_qty": 1283.0,
+      "oi_chg": 2097.0,
+      "P1": "신규 매수"
+     },
+     "put": {
+      "foreign_qty": 967.0,
+      "oi_chg": 1966.0,
+      "P1": "신규 매수"
+     }
+    },
+    "signals": {
+     "O7": [
+      5122,
+      5105
+     ],
+     "O8": null
+    }
+   },
+   "weekly_thu": {
+    "name": "위클리 목 (12/11 기준)",
+    "basis": "KRX 확정",
+    "oi_peaks": {
+     "near_put": {
+      "strike": 755.0,
+      "kospi": 4926,
+      "oi": 17.0
+     },
+     "far_put": {
+      "strike": 700.0,
+      "kospi": 4567,
+      "oi": 84.0
+     },
+     "near_call": {
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 6.0
+     },
+     "far_call": {
+      "strike": 850.0,
+      "kospi": 5546,
+      "oi": 28.0
+     }
+    },
+    "walls": [],
+    "increases": [
+     {
+      "side": "call",
+      "strike": 840.0,
+      "kospi": 5480,
+      "oi": 12.0,
+      "chg": 8.0,
+      "share_pct": 17
+     },
+     {
+      "side": "call",
+      "strike": 820.0,
+      "kospi": 5350,
+      "oi": 7.0,
+      "chg": 7.0,
+      "share_pct": 15
+     },
+     {
+      "side": "call",
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 6.0,
+      "chg": 6.0,
+      "share_pct": 12
+     },
+     {
+      "side": "call",
+      "strike": 850.0,
+      "kospi": 5546,
+      "oi": 28.0,
+      "chg": 5.0,
+      "share_pct": 10
+     },
+     {
+      "side": "put",
+      "strike": 700.0,
+      "kospi": 4567,
+      "oi": 84.0,
+      "chg": 80.0,
+      "share_pct": 50
+     }
+    ],
+    "foreign_position": {
+     "call": {
+      "foreign_qty": null,
+      "oi_chg": 48.0,
+      "P1": "미확인"
+     },
+     "put": {
+      "foreign_qty": null,
+      "oi_chg": 159.0,
+      "P1": "미확인"
+     }
+    },
+    "signals": {
+     "O7": [],
+     "O8": null
+    }
+   },
+   "weekly_mon": {
+    "name": "위클리 월 (12/11 기준)",
+    "basis": "KRX 확정",
+    "oi_peaks": {
+     "near_put": {
+      "strike": 750.0,
+      "kospi": 4893,
+      "oi": 1153.0
+     },
+     "far_put": {
+      "strike": 720.0,
+      "kospi": 4698,
+      "oi": 1298.0
+     },
+     "near_call": {
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 751.0
+     },
+     "far_call": {
+      "strike": 830.0,
+      "kospi": 5415,
+      "oi": 5093.0
+     }
+    },
+    "walls": [],
+    "increases": [
+     {
+      "side": "call",
+      "strike": 850.0,
+      "kospi": 5546,
+      "oi": 1381.0,
+      "chg": 1005.0,
+      "share_pct": 10
+     },
+     {
+      "side": "call",
+      "strike": 840.0,
+      "kospi": 5480,
+      "oi": 1625.0,
+      "chg": 896.0,
+      "share_pct": 9
+     },
+     {
+      "side": "call",
+      "strike": 800.0,
+      "kospi": 5219,
+      "oi": 751.0,
+      "chg": 746.0,
+      "share_pct": 8
+     },
+     {
+      "side": "call",
+      "strike": 830.0,
+      "kospi": 5415,
+      "oi": 5093.0,
+      "chg": 702.0,
+      "share_pct": 7
+     },
+     {
+      "side": "call",
+      "strike": 820.0,
+      "kospi": 5350,
+      "oi": 764.0,
+      "chg": 683.0,
+      "share_pct": 7
+     },
+     {
+      "side": "put",
+      "strike": 720.0,
+      "kospi": 4698,
+      "oi": 1298.0,
+      "chg": 1162.0,
+      "share_pct": 12
+     },
+     {
+      "side": "put",
+      "strike": 750.0,
+      "kospi": 4893,
+      "oi": 1153.0,
+      "chg": 882.0,
+      "share_pct": 9
+     },
+     {
+      "side": "put",
+      "strike": 710.0,
+      "kospi": 4632,
+      "oi": 889.0,
+      "chg": 805.0,
+      "share_pct": 8
+     },
+     {
+      "side": "put",
+      "strike": 730.0,
+      "kospi": 4763,
+      "oi": 805.0,
+      "chg": 663.0,
+      "share_pct": 7
+     },
+     {
+      "side": "put",
+      "strike": 700.0,
+      "kospi": 4567,
+      "oi": 995.0,
+      "chg": 655.0,
+      "share_pct": 7
+     }
+    ],
+    "foreign_position": {
+     "call": {
+      "foreign_qty": null,
+      "oi_chg": 9772.0,
+      "P1": "미확인"
+     },
+     "put": {
+      "foreign_qty": null,
+      "oi_chg": 9877.0,
+      "P1": "미확인"
+     }
+    },
+    "signals": {
+     "O7": [
+      5024,
+      5073,
+      5089,
+      5154
+     ],
+     "O8": null
+    }
+   }
+  },
+  "cross": {
+   "X1": []
+  },
+  "quality": {
+   "Q1": "주의",
+   "unconfirmed": [],
+   "notes": [
+    "전일 월물 미결 257개 행사가가 KRX 확정값과 다름 → KRX 값으로 고침"
+   ],
+   "confidence_cap": null
+  },
+  "rule_verdict": {
+   "score": 1,
+   "label": "약한 상방"
+  },
+  "history": {
+   "previous": [],
+   "hit_rate_20d": {
+    "rule": null,
+    "ai": null,
+    "n": 0
+   }
+  }
+ },
+ "ai": null,
+ "ai_error": null,
+ "prompt_version": "v1"
+}
