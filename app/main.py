@@ -316,8 +316,9 @@ def run(date_arg=None):
                 products[key] = calc.options_product(wr, t["kospi200"], ratio, foreign, R, basis="합계 기준")
             elif krx_prev:
                 d1, r1, r2 = krx_prev
-                prev_oi = {(r["side"], r["strike"]): r["oi"] for r in r2 if r["product"] == key}
-                wr = [dict(r, chg=r["oi"] - prev_oi.get((r["side"], r["strike"]), r["oi"])) for r in r1 if r["product"] == key]
+                cur, ser = collect.pick_series(r1, key)
+                prev_oi = {(r["side"], r["strike"]): r["oi"] for r in r2 if r["product"] == key and r["series"] == ser}
+                wr = [dict(r, chg=r["oi"] - prev_oi.get((r["side"], r["strike"]), r["oi"])) for r in cur]
                 if wr:
                     store.save_options(calc.ds(d1), key, "KRX", wr)
                     products[key] = calc.options_product(wr, t["kospi200"], ratio, {"call": None, "put": None}, R,
@@ -330,7 +331,7 @@ def run(date_arg=None):
     if krx_prev:  # 전일 LS 월물 미결을 KRX 확정값으로 검증
         d1, r1, _ = krx_prev
         ls_prev = {(r["side"], r["strike"]): r["oi"] for r in store.load_options(calc.ds(d1)) if r["product"] == "monthly"}
-        kx = {(r["side"], r["strike"]): r["oi"] for r in r1 if r["product"] == "monthly"}
+        kx = {(r["side"], r["strike"]): r["oi"] for r in collect.pick_series(r1, "monthly", oym)[0]}
         diff = [k for k in ls_prev if k in kx and abs(ls_prev[k] - kx[k]) > 0]
         if diff:
             notes.append(f"전일 월물 미결 {len(diff)}개 행사가가 KRX 확정값과 다름 → KRX 값으로 고침")

@@ -30,6 +30,22 @@ def parse_investor(resp, inv_cfg):
     return out
 
 
+def pick_series(rows, product, month=None):
+    """한 상품 안에 여러 만기가 섞여 오므로 한 만기만 고른다. 월물은 해당 월, 위클리는 거래가 가장 많은 만기."""
+    rows = [r for r in rows if r["product"] == product]
+    if not rows:
+        return [], ""
+    if month:
+        hit = [r for r in rows if month in r["series"].replace(" ", "")]
+        if hit:
+            return hit, month
+    vol = {}
+    for r in rows:
+        vol[r["series"]] = vol.get(r["series"], 0) + (r["volume"] or 0) + (r["oi"] or 0) * 1e-6
+    best = max(vol, key=vol.get)
+    return [r for r in rows if r["series"] == best], best
+
+
 def fetch_investor(ls, kind, from_date, to_date):
     inv = ls.cfg["investor"]
     t = inv["targets"][kind]
@@ -181,5 +197,5 @@ def krx_option_rows(rows, kcfg):
         out.append({"product": product, "side": side, "strike": float(m.group(1)),
                     "oi": num(r.get(f["oi"])) or 0, "volume": num(r.get(f["volume"])) or 0,
                     "close": num(r.get(f["close"])), "name": name,
-                    "series": ym.group(0) if ym else ""})
+                    "series": re.sub(r"\s+", " ", re.sub(r"(^|\s)(C|P|CALL|PUT|콜|풋)(\s|$)", " ", name[:m.start()])).strip()})
     return out
