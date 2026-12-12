@@ -67,7 +67,7 @@ def summarize(name, res, krx_filter=False):
             print("   ", json.dumps(r, ensure_ascii=False)[:700])
     if isinstance(res, list):
         if krx_filter:
-            pick = [r for r in res if "코스피200" in str(r.get("ISU_NM", "")).replace(" ", "")]
+            pick = [r for r in res if "코스피200" in (str(r.get("ISU_NM", "")) + str(r.get("IDX_NM", ""))).replace(" ", "")] or res[:3]
             show(pick[:6] + [r for r in pick if "위클리" in str(r.get("ISU_NM", "")) or "위클리" in str(r.get("PROD_NM", ""))][:3], "코스피200 일부")
             print("    상품명 종류:", sorted({str(r.get("PROD_NM", "")) for r in res})[:40])
         else:
@@ -128,6 +128,45 @@ def run_probe():
                 summarize(f"krx_{k}", res, krx_filter=True)
             except Exception as e:  # noqa: BLE001
                 print("실패: krx", k, e)
+    # 추가 확인: t1665 시장 구분 조합, t2101 현재가, 위클리 조회 방식
+    try:
+        near, nxt, ym = collect.pick_futures_codes(collect.fetch_futures_master(ls))
+    except Exception as e:  # noqa: BLE001
+        near = ""
+        print("실패: 선물 마스터", e)
+    for mk, up in (("4", "900"), ("5", "700"), ("5", "800"), ("6", "700"), ("6", "800"), ("7", "700"), ("7", "800"), ("4", "700"), ("4", "800"), ("8", "700")):
+        try:
+            body = {"t1665InBlock": {"market": mk, "upcode": up, "gubun2": "1", "gubun3": "1", "from_date": calc.ds(start), "to_date": calc.ds(today)}}
+            res = ls.tr("investor", "t1665", body)
+            r0 = (res.get("t1665OutBlock1") or [{}])[0]
+            print(f"  [t1665 {mk}/{up}] {res.get('t1665OutBlock')} 첫줄 date={r0.get('date')} sv_08={r0.get('sv_08')} sv_17={r0.get('sv_17')} sa_17={r0.get('sa_17')} jisu={r0.get('jisu')}")
+        except Exception as e:  # noqa: BLE001
+            print(f"  [t1665 {mk}/{up}] 실패 {e}")
+    for g2 in ("2", "3"):
+        try:
+            body = {"t1665InBlock": {"market": "5", "upcode": "900", "gubun2": g2, "gubun3": "1", "from_date": calc.ds(start), "to_date": calc.ds(today)}}
+            res = ls.tr("investor", "t1665", body)
+            r0 = (res.get("t1665OutBlock1") or [{}])[0]
+            print(f"  [t1665 5/900 gubun2={g2}] date={r0.get('date')} sv_17={r0.get('sv_17')} sa_17={r0.get('sa_17')} sv_08={r0.get('sv_08')}")
+        except Exception as e:  # noqa: BLE001
+            print(f"  [t1665 gubun2={g2}] 실패 {e}")
+    if near:
+        try:
+            summarize("t2101_near", ls.tr("fo_market", "t2101", {"t2101InBlock": {"focode": near}}))
+        except Exception as e:  # noqa: BLE001
+            print("실패: t2101", e)
+        for tr in ("t8415", "t8416"):
+            try:
+                body = {f"{tr}InBlock": {"shcode": near, "ncnt": 1, "gubun": "2", "qrycnt": 5, "nday": "1", "sdate": calc.ds(start), "stime": "", "edate": calc.ds(today), "etime": "", "cts_date": "", "cts_time": "", "comp_yn": "N"}}
+                summarize(tr, ls.tr("fo_chart", tr, body))
+            except Exception as e:  # noqa: BLE001
+                print("실패:", tr, e)
+    for ym2, g in (("202612", "W"), ("", "W"), ("202612", "")):
+        try:
+            res = collect.fetch_board(ls, ym2, g)
+            print(f"  [t2301 {ym2 or 'blank'}/{g or 'blank'}] 콜 {len(res.get('t2301OutBlock1') or [])}행, 첫 코드 {(res.get('t2301OutBlock1') or [{}])[0].get('optcode')}")
+        except Exception as e:  # noqa: BLE001
+            print("실패: t2301", ym2, g, e)
     print("\n끝. data/probe 폴더의 파일을 열어 config.json의 '확인필요' 값을 맞춰 주세요. 이 파일들에는 키가 들어 있지 않아요.")
 
 
