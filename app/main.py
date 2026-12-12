@@ -51,6 +51,11 @@ def run_sample():
     }
     st["rule"] = calc.rule_verdict(fs, products, k200, xs, st["quality"]["Q1"])
     pk = report.packet(st)
+    if analysis and (pk.get("options") or {}).get("monthly"):
+        for side_ in ("call", "put"):
+            ao = analysis["options"][side_]
+            pk["options"]["monthly"]["foreign_position"][side_]["P1"] = (
+                f"{ao['kind']} (외인 순매수 {ao['q']}계약·프리미엄 {ao['a']}억, 매도 추정 {ao['sold']}, 매수 추정 {ao['bought']})")
     if analysis:
         pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
                                                          "invalidation", "targets", "book", "options")}
@@ -291,6 +296,9 @@ def run(date_arg=None):
         if near in got:
             near_chart[dd] = got[near]
             next_chart[dd] = got.get(nxt) or {}
+        elif o and o.get("fut_code") == near and o.get("fut_close") and o.get("fut_oi"):
+            near_chart[dd] = {"close": o["fut_close"], "oi": o.get("fut_oi"), "volume": 1}  # 저장해 둔 확정값
+            next_chart[dd] = {"oi": o.get("next_oi")}
         elif dd == edate:
             # KRX 확정값은 다음 날 아침에 올라온다. 장 마감 직후에는 외국인 수급 응답에 담긴 선물 종가를 쓰고 미결은 비워 둔다
             near_chart[dd] = {"close": (inv["futures"].get(dd) or {}).get("price"), "oi": None, "volume": 1}
@@ -499,6 +507,11 @@ def run(date_arg=None):
     # AI
     ans, ai_err = None, None
     pk = report.packet(st)
+    if analysis and (pk.get("options") or {}).get("monthly"):
+        for side_ in ("call", "put"):
+            ao = analysis["options"][side_]
+            pk["options"]["monthly"]["foreign_position"][side_]["P1"] = (
+                f"{ao['kind']} (외인 순매수 {ao['q']}계약·프리미엄 {ao['a']}억, 매도 추정 {ao['sold']}, 매수 추정 {ao['bought']})")
     if analysis:
         pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
                                                          "invalidation", "targets", "book", "options")}
