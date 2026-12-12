@@ -1,0 +1,129 @@
+"""원천 데이터 수집과 응답 해석. 해석 함수는 키 없이도 시험할 수 있게 응답(JSON)만 받는다."""
+import re
+
+
+def num(x):
+    if x is None:
+        return None
+    if isinstance(x, (int, float)):
+        return float(x)
+    s = str(x).strip().replace(",", "")
+    if s in ("", "-"):
+        return None
+    try:
+        return float(s)
+    except ValueError:
+        return None
+
+
+# ---------- LS증권: 투자자별 (t1665) ----------
+def parse_investor(resp, inv_cfg):
+    out = {}
+    for row in resp.get("t1665OutBlock1", []) or []:
+        d = str(row.get("date", "")).strip()
+        if not d:
+            continue
+        qty = num(row.get(inv_cfg["foreign_qty_field"]))
+        amt = num(row.get(inv_cfg["foreign_amt_field"]))
+        out[d] = {"qty": qty, "amt_eok": None if amt is None else amt * inv_cfg["amt_to_eok"], "raw": row}
+    return out
+
+
+def fetch_investor(ls, kind, from_date, to_date):
+    inv = ls.cfg["investor"]
+    t = inv["targets"][kind]
+    body = {"t1665InBlock": {"market": t["market"], "upcode": t["upcode"], "gubun2": inv["gubun2"],
+                             "gubun3": inv["gubun3"], "from_date": from_date, "to_date": to_date}}
+    return ls.tr("investor", inv["tr"], body)
+
+
+# ---------- LS증권: 선물 마스터와 일봉 ----------
+def pick_futures_codes(resp, override=None):
+    """'F 2612'처럼 단일 월물만 골라 만기 순으로 근월물·차월물을 고른다."""
+    override = override or {}
+    rows = []
+    for r in resp.get("t8432OutBlock", []) or []:
+        m = re.fullmatch(r"F\s*(\d{4})", str(r.get("hname", "")).strip())
+        if m:
+            rows.append((m.group(1), r["shcode"]))
+    rows.sort()
+    near = override.get("near") or (rows[0][1] if rows else "")
+    nxt = override.get("next") or (rows[1][1] if len(rows) > 1 else "")
+    near_ym = next((ym for ym, c in rows if c == near), "")
+    return near, nxt, near_ym
+
+
+def fetch_futures_master(ls):
+    return ls.tr("fo_market", "t8432", {"t8432InBlock": {"gubun": ""}})
+
+
+def parse_fut_chart(resp):
+    out = []
+    for r in resp.get("t8416OutBlock1", []) or []:
+        out.append({"date": str(r.get("date")), "close": num(r.get("close")),
+                    "oi": num(r.get("openyak")), "volume": num(r.get("jdiff_vol"))})
+    return sorted(out, key=lambda x: x["date"])
+
+
+def fetch_fut_chart(ls, shcode, sdate, edate):
+    body = {"t8416InBlock": {"shcode": shcode, "gubun": "2", "qrycnt": 500, "sdate": sdate,
+                             "edate": edate, "cts_date": "", "comp_yn": "N"}}
+    return ls.tr("fo_chart", "t8416", body)
+
+
+# ---------- LS증권: 지수 (t1514) ----------
+def parse_index(resp):
+    return {str(r.get("date")): num(r.get("jisu")) for r in resp.get("t1514OutBlock1", []) or []}
+
+
+def fetch_index(ls, upcode, cnt=120):
+    body = {"t1514InBlock": {"upcode": upcode, "gubun1": " ", "gubun2": "1", "cts_date": " ",
+                             "cnt": cnt, "rate_gbn": "1"}}
+    return ls.tr("index", "t1514", body)
+
+
+# ---------- LS증권: 옵션전광판 (t2301) ----------
+def parse_board(resp):
+    rows = []
+    for block in ("t2301OutBlock1", "t2301OutBlock2"):
+        for r in resp.get(block, []) or []:
+            code = str(r.get("optcode", ""))
+            side = "call" if code.startswith("2") else "put" if code.startswith("3") else (
+                "call" if block.endswith("1") else "put")
+            rows.append({"side": side, "strike": num(r.get("actprice")), "kospi": num(r.get("jisuconv")),
+                         "oi": num(r.get("mgjv")) or 0, "chg": num(r.get("mgjvupdn")) or 0,
+                         "volume": num(r.get("volume")) or 0, "price": num(r.get("price")), "code": code})
+    return [r for r in rows if r["strike"]]
+
+
+def fetch_board(ls, yyyymm, gubun=""):
+    return ls.tr("fo_market", "t2301", {"t2301InBlock": {"yyyymm": yyyymm, "gubun": gubun}})
+
+
+# ---------- KRX: 옵션 종목별 일별매매정보 ----------
+def krx_option_rows(rows, kcfg):
+    """KRX 응답을 상품(월물/위클리 목/위클리 월) × 콜풋 × 행사가 행으로 바꾼다."""
+    f = kcfg["fields"]
+    out = []
+    for r in rows:
+        name = str(r.get(f["name"], ""))
+        prod = str(r.get(f["product"], "")) + " " + name
+        if not any(w in prod for w in kcfg["kospi200_option_words"]) or any(w in prod for w in kcfg["mini_words"]):
+            continue
+        if any(w in prod for w in kcfg["weekly_words"]["thu"]):
+            product = "weekly_thu"
+        elif any(w in prod for w in kcfg["weekly_words"]["mon"]):
+            product = "weekly_mon"
+        else:
+            product = "monthly"
+        right = str(r.get(f["right"], "")).upper()
+        side = "call" if ("CALL" in right or " C " in f" {name} " or "콜" in right) else "put"
+        m = re.search(r"(\d+(?:\.\d+)?)\s*$", name)
+        ym = re.search(r"(20\d{2})(\d{2})|\b(\d{2})(\d{2})\b", name)
+        if not m:
+            continue
+        out.append({"product": product, "side": side, "strike": float(m.group(1)),
+                    "oi": num(r.get(f["oi"])) or 0, "volume": num(r.get(f["volume"])) or 0,
+                    "close": num(r.get(f["close"])), "name": name,
+                    "series": ym.group(0) if ym else ""})
+    return out

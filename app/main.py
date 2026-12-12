@@ -1,0 +1,345 @@
+"""실행 진입점.
+
+  python -m app.main            장 마감 후 정규 실행 (깃허브 자동 실행이 부르는 것)
+  python -m app.main --sample   키 없이 12/10 샘플로 화면 만들기
+  python -m app.main --probe    각 API 응답 원본을 data/probe/에 저장 (처음 설정 확인용)
+"""
+import argparse
+import datetime as dt
+import json
+import sys
+import traceback
+from zoneinfo import ZoneInfo
+
+from . import ai, calc, collect, report, sample, store
+from .clients import KRXClient, LSClient
+from .settings import CFG, DATA, DOCS, ROOT, env, load_dotenv
+
+R = CFG["rules"]
+HOL = set(CFG["holidays"])
+KST = ZoneInfo("Asia/Seoul")
+
+
+def now_kst():
+    return dt.datetime.now(KST)
+
+
+def write_report(rep):
+    DOCS.mkdir(parents=True, exist_ok=True)
+    (DOCS / "report.json").write_text(json.dumps(rep, ensure_ascii=False, indent=1), encoding="utf-8")
+
+
+# ---------------------------------------------------------------- 샘플
+def run_sample():
+    rows = sample.daily_rows()
+    fs = calc.futures_stats(rows, R)
+    k200, kospi = 823.90, 5351
+    ratio = kospi / k200
+    mp = calc.options_product(sample.option_rows(), k200, ratio, {"call": None, "put": None}, R, basis="합계 기준")
+    products = {"monthly": mp, "weekly_thu": None, "weekly_mon": None}
+    xs = calc.cross(products, R)
+    unconfirmed = ["외국인 옵션 방향", "롤오버", "위클리 옵션"]
+    st = {
+        "date": "20261210", "is_expiry": True, "sample": True, "generated_at": now_kst().isoformat(timespec="minutes"),
+        "market": {"kospi": kospi, "kospi200": k200, "fut_close": 827.25, "ratio": ratio},
+        "fs": fs, "roll": {"R1": "미확인", "R2": "미확인"}, "products": products,
+        "product_names": {"monthly": "월물 1월", "weekly_thu": "위클리 목", "weekly_mon": "위클리 월"},
+        "foreign_last_known": "12/8 · 콜 −386 · 풋 −651 (월물·위클리 합계)",
+        "xs": xs, "quality": {"Q1": "주의", "unconfirmed": unconfirmed, "confidence_cap": "보통", "notes": []},
+        "hit": None,
+    }
+    st["rule"] = calc.rule_verdict(fs, products, k200, xs, st["quality"]["Q1"])
+    pk = report.packet(st)
+    ans, errs = ai.check(json.loads(json.dumps(sample.AI_SAMPLE)), pk, "낮음")
+    rep = report.build(st, ans, errs or None)
+    write_report(rep)
+    print("샘플 report.json 작성 완료:", DOCS / "report.json")
+    print("규칙 판정:", st["rule"], "/ AI 검사:", "통과" if ans else errs)
+
+
+# ---------------------------------------------------------------- 점검
+def run_probe():
+    load_dotenv()
+    out = DATA / "probe"
+    out.mkdir(parents=True, exist_ok=True)
+    ls = LSClient(env("LS_APP_KEY", True), env("LS_APP_SECRET", True), CFG["ls"])
+    today = now_kst().date()
+    start = today - dt.timedelta(days=10)
+    jobs = [("t8432_futures_master", lambda: collect.fetch_futures_master(ls)),
+            ("t1514_kospi", lambda: collect.fetch_index(ls, CFG["ls"]["index_upcode"]["kospi"], 5)),
+            ("t1514_kospi200", lambda: collect.fetch_index(ls, CFG["ls"]["index_upcode"]["kospi200"], 5))]
+    for kind in ("futures", "call", "put"):
+        jobs.append((f"t1665_{kind}", lambda k=kind: collect.fetch_investor(ls, k, calc.ds(start), calc.ds(today))))
+    for name, fn in jobs:
+        try:
+            res = fn()
+            (out / f"{name}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+            print("저장:", name)
+        except Exception as e:  # noqa: BLE001
+            print("실패:", name, e)
+    try:
+        near, nxt, ym = collect.pick_futures_codes(json.loads((out / "t8432_futures_master.json").read_text(encoding="utf-8")))
+        res = collect.fetch_fut_chart(ls, near, calc.ds(start), calc.ds(today))
+        (out / "t8416_near.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+        oym = option_month(today)
+        for g in ("", "W", "M", "G"):
+            res = collect.fetch_board(ls, oym, g)
+            (out / f"t2301_{oym}_{g or 'blank'}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
+        print("저장: t8416, t2301")
+    except Exception as e:  # noqa: BLE001
+        print("실패: 선물 일봉/옵션전광판", e)
+    key = env("KRX_API_KEY")
+    if key:
+        krx = KRXClient(key, CFG["krx"])
+        day = calc.ds(calc.prev_trading(today, HOL))
+        for k in ("futures", "options", "index"):
+            try:
+                res = krx.get(k, day)
+                (out / f"krx_{k}_{day}.json").write_text(json.dumps(res[:300], ensure_ascii=False, indent=1), encoding="utf-8")
+                print("저장: krx", k, len(res), "행")
+            except Exception as e:  # noqa: BLE001
+                print("실패: krx", k, e)
+    print("\n끝. data/probe 폴더의 파일을 열어 config.json의 '확인필요' 값을 맞춰 주세요. 이 파일들에는 키가 들어 있지 않아요.")
+
+
+def option_month(day):
+    st = calc.second_thursday(day.year, day.month, HOL)
+    if day > st:
+        y, m = (day.year + 1, 1) if day.month == 12 else (day.year, day.month + 1)
+        return f"{y}{m:02d}"
+    return f"{day.year}{day.month:02d}"
+
+
+# ---------------------------------------------------------------- 정규 실행
+def run(date_arg=None):
+    load_dotenv()
+    today = calc.d(date_arg) if date_arg else now_kst().date()
+    if not calc.is_trading(today, HOL):
+        print("휴장일이라 실행하지 않아요:", today)
+        return
+    ls = LSClient(env("LS_APP_KEY", True), env("LS_APP_SECRET", True), CFG["ls"])
+    krx_key = env("KRX_API_KEY")
+    unconfirmed, notes = [], []
+
+    start, expiry = calc.window(today, HOL)
+    sdate, edate = calc.ds(start), calc.ds(today)
+    near, nxt, near_ym = collect.pick_futures_codes(collect.fetch_futures_master(ls), CFG["ls"]["futures_code_override"])
+    pre = calc.ds(start - dt.timedelta(days=14))
+    near_chart = {r["date"]: r for r in collect.parse_fut_chart(collect.fetch_fut_chart(ls, near, pre, edate))}
+    if edate not in near_chart or not near_chart[edate]["volume"]:
+        print("오늘 근월물 거래가 없어 휴장으로 보고 실행하지 않아요:", edate)
+        return
+    next_chart = {}
+    if nxt:
+        try:
+            next_chart = {r["date"]: r for r in collect.parse_fut_chart(collect.fetch_fut_chart(ls, nxt, pre, edate))}
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"차월물 조회 실패: {e}")
+    inv = {}
+    for kind in ("futures", "call", "put"):
+        try:
+            inv[kind] = collect.parse_investor(collect.fetch_investor(ls, kind, sdate, edate), CFG["ls"]["investor"])
+        except Exception as e:  # noqa: BLE001
+            inv[kind] = {}
+            unconfirmed.append({"futures": "외국인 선물 수급", "call": "외국인 콜 수급", "put": "외국인 풋 수급"}[kind])
+            notes.append(f"{kind} 투자자 조회 실패: {e}")
+    idx = {}
+    for name, code in CFG["ls"]["index_upcode"].items():
+        idx[name] = collect.parse_index(collect.fetch_index(ls, code, 120))
+
+    rows = []
+    for dd in sorted(k for k in near_chart if sdate <= k <= edate):
+        f, c, p = inv["futures"].get(dd, {}), inv["call"].get(dd, {}), inv["put"].get(dd, {})
+        rows.append({"date": dd, "kospi": idx["kospi"].get(dd), "kospi200": idx["kospi200"].get(dd),
+                     "fut_code": near, "fut_close": near_chart[dd]["close"], "fut_oi": near_chart[dd]["oi"],
+                     "next_code": nxt, "next_oi": (next_chart.get(dd) or {}).get("oi"),
+                     "f_fut_qty": f.get("qty"), "f_fut_amt": f.get("amt_eok"),
+                     "f_call_qty": c.get("qty"), "f_call_amt": c.get("amt_eok"),
+                     "f_put_qty": p.get("qty"), "f_put_amt": p.get("amt_eok"), "status": "정상"})
+    if not rows or rows[-1]["date"] != edate:
+        raise SystemExit("오늘 행을 만들지 못했어요. --probe로 응답을 확인해 주세요.")
+    t = rows[-1]
+    if not t["kospi"] or not t["kospi200"]:
+        raise SystemExit("코스피·코스피200 종가를 받지 못했어요. config.json의 index_upcode를 확인해 주세요.")
+    prev_cum = None
+    old = {r["date"]: r for r in store.load_daily()}
+    store.save_daily(rows)
+    ratio = t["kospi"] / t["kospi200"]
+
+    fs = calc.futures_stats(rows, R)
+    q1 = "정상"
+    if t["f_fut_qty"] is None and t["f_fut_amt"] is None:
+        q1 = "검증 실패"
+        notes.append("오늘 외국인 선물 순매수를 받지 못함")
+    # 정합성: 매번 누적 구간 전체를 다시 받으므로, 어제 저장값과 다르면 원천 수정으로 보고 새 값을 쓰되 기록을 남긴다
+    if len(rows) >= 2 and rows[-2]["date"] in old and old[rows[-2]["date"]].get("f_fut_qty") is not None:
+        stored = sum((old.get(r["date"]) or {}).get("f_fut_qty") or 0 for r in rows[:-1])
+        fresh = fs["series"][-2]["cum_qty"]
+        if abs(stored - fresh) > 1:
+            notes.append(f"지난 값이 원천에서 수정됨: 어제까지 누적 {stored:,.0f} → {fresh:,.0f}계약 (새 값 반영)")
+        if abs(fresh + fs["series"][-1]["qty"] - fs["cum_qty"]) > 1:
+            q1 = "검증 실패"
+            notes.append("어제까지 누적 + 오늘 순매수 ≠ 오늘 누적")
+    if calc.outlier(rows, R):
+        notes.append("오늘 외국인 선물 순매수가 최근 60일 대비 이상치")
+    cum_before = None
+    k = R["rollover_days"] + 1
+    if len(rows) > k:
+        cum_before = sum(r.get("f_fut_qty") or 0 for r in rows[:-k])
+    roll = calc.rollover(rows, today, expiry, cum_before, R, HOL)
+    if roll["R1"] == "미확인":
+        unconfirmed.append("롤오버")
+
+    # 옵션
+    foreign = {"call": t["f_call_qty"], "put": t["f_put_qty"]}
+    if foreign["call"] is None or foreign["put"] is None:
+        unconfirmed.append("외국인 옵션 방향")
+    oym = option_month(today)
+    products, names = {}, {"monthly": f"월물 {int(oym[4:])}월", "weekly_thu": "위클리 목", "weekly_mon": "위클리 월"}
+    try:
+        mrows = collect.parse_board(collect.fetch_board(ls, oym, CFG["ls"]["option_board"]["monthly_gubun"]))
+        store.save_options(edate, "monthly", "LS", mrows)
+        products["monthly"] = calc.options_product(mrows, t["kospi200"], ratio, foreign, R, basis="합계 기준")
+    except Exception as e:  # noqa: BLE001
+        products["monthly"] = None
+        unconfirmed.append("월물 옵션")
+        notes.append(f"옵션전광판 실패: {e}")
+    krx_prev = None
+    if krx_key:
+        krx = KRXClient(krx_key, CFG["krx"])
+        d1 = calc.prev_trading(today, HOL)
+        d2 = calc.prev_trading(d1, HOL)
+        try:
+            r1 = collect.krx_option_rows(krx.get("options", calc.ds(d1)), CFG["krx"])
+            r2 = collect.krx_option_rows(krx.get("options", calc.ds(d2)), CFG["krx"])
+            krx_prev = (d1, r1, r2)
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"KRX 옵션 조회 실패: {e}")
+    else:
+        notes.append("KRX_API_KEY 없음: 미결 확정값 검증과 위클리 보완을 건너뜀")
+    for key, gkey in (("weekly_thu", "weekly_thu_gubun"), ("weekly_mon", "weekly_mon_gubun")):
+        g = CFG["ls"]["option_board"][gkey]
+        products[key] = None
+        try:
+            if g:
+                wr = collect.parse_board(collect.fetch_board(ls, oym, g))
+                store.save_options(edate, key, "LS", wr)
+                products[key] = calc.options_product(wr, t["kospi200"], ratio, foreign, R, basis="합계 기준")
+            elif krx_prev:
+                d1, r1, r2 = krx_prev
+                prev_oi = {(r["side"], r["strike"]): r["oi"] for r in r2 if r["product"] == key}
+                wr = [dict(r, chg=r["oi"] - prev_oi.get((r["side"], r["strike"]), r["oi"])) for r in r1 if r["product"] == key]
+                if wr:
+                    store.save_options(calc.ds(d1), key, "KRX", wr)
+                    products[key] = calc.options_product(wr, t["kospi200"], ratio, {"call": None, "put": None}, R,
+                                                         basis="KRX 전일 확정")
+                    names[key] += f" ({calc.ds(d1)[4:6]}/{calc.ds(d1)[6:]} 기준)"
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"{names[key]} 실패: {e}")
+        if not products[key]:
+            unconfirmed.append(names[key])
+    if krx_prev:  # 전일 LS 월물 미결을 KRX 확정값으로 검증
+        d1, r1, _ = krx_prev
+        ls_prev = {(r["side"], r["strike"]): r["oi"] for r in store.load_options(calc.ds(d1)) if r["product"] == "monthly"}
+        kx = {(r["side"], r["strike"]): r["oi"] for r in r1 if r["product"] == "monthly"}
+        diff = [k for k in ls_prev if k in kx and abs(ls_prev[k] - kx[k]) > 0]
+        if diff:
+            notes.append(f"전일 월물 미결 {len(diff)}개 행사가가 KRX 확정값과 다름 → KRX 값으로 고침")
+            fixed = [{"side": s, "strike": k, "kospi": None, "oi": v, "chg": None, "volume": None} for (s, k), v in kx.items()]
+            store.save_options(calc.ds(d1), "monthly", "KRX", fixed)
+
+    xs = calc.cross(products, R)
+    if q1 != "검증 실패" and (unconfirmed or notes):
+        q1 = "주의"
+    quality = {"Q1": q1, "unconfirmed": unconfirmed, "notes": notes,
+               "confidence_cap": ai.confidence_cap(unconfirmed, q1 == "검증 실패")}
+    rule = calc.rule_verdict(fs, products, t["kospi200"], xs, q1)
+
+    # 적중률: 지난 판정에 다음 날 등락 채우기
+    vers = store.load_verdicts()
+    kospi_by = {r["date"]: r.get("kospi") for r in store.load_daily()}
+    dates = sorted(kospi_by)
+    for v in vers:
+        if v.get("next_pct") in (None, "") and v["date"] in dates:
+            i = dates.index(v["date"])
+            if i + 1 < len(dates) and kospi_by[v["date"]] and kospi_by[dates[i + 1]]:
+                pct = (kospi_by[dates[i + 1]] / kospi_by[v["date"]] - 1) * 100
+                v["next_pct"] = round(pct, 3)
+                v["rule_hit"] = calc.hit(v["rule_label"], pct, R["hit_threshold_pct"])
+                v["ai_hit"] = calc.hit(v.get("ai_label"), pct, R["hit_threshold_pct"])
+    done = [v for v in vers if v.get("next_pct") not in (None, "")][-20:]
+
+    def rate(k):
+        xs_ = [str(v.get(k)) == "True" for v in done if str(v.get(k)) in ("True", "False")]
+        return round(100 * sum(xs_) / len(xs_)) if len(xs_) >= 20 else None
+    hit_info = {"rule": rate("rule_hit"), "ai": rate("ai_hit"), "n": len(done)}
+    prev = [v for v in vers if v["date"] < edate][-1:]
+
+    st = {"date": edate, "is_expiry": today == expiry, "generated_at": now_kst().isoformat(timespec="minutes"),
+          "market": {"kospi": t["kospi"], "kospi200": t["kospi200"], "fut_close": t["fut_close"], "ratio": ratio},
+          "fs": fs, "roll": roll, "products": products, "product_names": names, "xs": xs, "quality": quality,
+          "rule": rule, "hit": hit_info,
+          "history": {"previous": [{"date": v["date"], "verdict": v.get("ai_label") or v["rule_label"],
+                                    "evidence": (v.get("evidence") or "").split("|")} for v in prev],
+                      "hit_rate_20d": hit_info}}
+
+    # AI
+    ans, ai_err = None, None
+    pk = report.packet(st)
+    pkey = env("AI_API_KEY")
+    if pkey and q1 != "검증 실패":
+        provider = (env("AI_PROVIDER") or "claude").lower()
+        model = env("AI_MODEL") or CFG["ai"]["default_model"][provider]
+        system = (ROOT / CFG["ai"]["prompt_file"]).read_text(encoding="utf-8")
+        for attempt in range(2):
+            try:
+                raw = ai.call(provider, pkey, model, system, pk, CFG["ai"]["max_tokens"])
+                ans, errs = ai.check(raw, pk, quality["confidence_cap"])
+                if ans:
+                    break
+                ai_err = "검사 탈락: " + "; ".join(errs)
+            except Exception as e:  # noqa: BLE001
+                ai_err = f"AI 호출 실패: {e}"
+    elif q1 == "검증 실패":
+        ai_err = "검증 실패로 AI 판정을 막음"
+
+    rep = report.build(st, ans, ai_err)
+    write_report(rep)
+    hist = DATA / "history"
+    hist.mkdir(parents=True, exist_ok=True)
+    (hist / f"{edate}.json").write_text(json.dumps({"packet": pk, "ai": ans, "ai_error": ai_err,
+                                                    "prompt_version": CFG["ai"]["prompt_version"]},
+                                                   ensure_ascii=False, indent=1), encoding="utf-8")
+    vers = [v for v in vers if v["date"] != edate] + [{
+        "date": edate, "rule_label": rule["label"], "rule_score": rule["score"],
+        "ai_label": ans and ans["verdict"], "ai_confidence": ans and ans["confidence"],
+        "evidence": "|".join((ans or {}).get("evidence", [])), "prompt_version": CFG["ai"]["prompt_version"],
+        "kospi": t["kospi"]}]
+    store.save_verdicts(vers)
+    print(f"완료 {edate}: 규칙 {rule['label']} / AI {ans['verdict'] if ans else '없음'} / 품질 {q1}")
+    for n in notes:
+        print(" -", n)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--sample", action="store_true")
+    ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--date", help="YYYYMMDD (다시 돌릴 날짜)")
+    a = ap.parse_args()
+    try:
+        if a.sample:
+            run_sample()
+        elif a.probe:
+            run_probe()
+        else:
+            run(a.date)
+    except SystemExit:
+        raise
+    except Exception:  # noqa: BLE001
+        traceback.print_exc()
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()

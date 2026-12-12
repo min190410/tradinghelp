@@ -1,0 +1,89 @@
+{
+  "_note": "확인 필요라고 적힌 값은 처음 한 번 'python -m app.main --probe' 로 응답을 보고 맞춰야 합니다. README의 '처음 설정' 참고.",
+
+  "ls": {
+    "base": "https://openapi.ls-sec.co.kr:8080",
+    "paths": {
+      "token": "/oauth2/token",
+      "investor": "/stock/chart",
+      "fo_market": "/futureoption/market-data",
+      "fo_chart": "/futureoption/chart",
+      "index": "/indtp/market-data"
+    },
+    "investor": {
+      "_확인필요": "t1665의 시장 구분(market)·업종코드(upcode)와 외국인 필드 이름",
+      "tr": "t1665",
+      "targets": {
+        "futures": {"market": "5", "upcode": "900"},
+        "call": {"market": "6", "upcode": "700"},
+        "put": {"market": "7", "upcode": "800"}
+      },
+      "gubun2": "1",
+      "gubun3": "1",
+      "foreign_qty_field": "sv_17",
+      "foreign_amt_field": "sa_17",
+      "amt_to_eok": 0.01
+    },
+    "futures_code_override": {"near": "", "next": ""},
+    "option_board": {
+      "_확인필요": "위클리 옵션을 t2301 구분값(gubun)으로 받을 수 있는지. 빈 값이면 위클리는 KRX 전일 확정값으로 채웁니다.",
+      "monthly_gubun": "",
+      "weekly_thu_gubun": "",
+      "weekly_mon_gubun": ""
+    },
+    "index_upcode": {"kospi": "001", "kospi200": "101"}
+  },
+
+  "krx": {
+    "base": "https://data-dbg.krx.co.kr/svc/apis",
+    "futures": "drv/fut_bydd_trd",
+    "options": "drv/opt_bydd_trd",
+    "index": "idx/kospi_dd_trd",
+    "fields": {
+      "_확인필요": "KRX 응답 필드 이름",
+      "name": "ISU_NM",
+      "product": "PROD_NM",
+      "right": "RGHT_TP_NM",
+      "close": "TDD_CLSPRC",
+      "volume": "ACC_TRDVOL",
+      "oi": "ACC_OPNINT_QTY"
+    },
+    "weekly_words": {"thu": ["위클리(목)", "위클리 옵션(목)", "Weekly(Thu)"], "mon": ["위클리(월)", "위클리 옵션(월)", "Weekly(Mon)"]},
+    "kospi200_option_words": ["코스피200", "KOSPI200"],
+    "mini_words": ["미니", "Mini"]
+  },
+
+  "rules": {
+    "multiplier": 250000,
+    "neutral_contracts": 3000,
+    "short_flow_ratio": 0.10,
+    "trend_peak_drop": 0.15,
+    "strike_range": 0.10,
+    "near_range": 0.05,
+    "highlight_share": 0.10,
+    "highlight_min": 50,
+    "highlight_top": 5,
+    "mixed_ratio": 2.0,
+    "share_high": 0.30,
+    "share_mid": 0.10,
+    "vol_trade_min": 50,
+    "overlap_pct": 0.005,
+    "rollover_days": 5,
+    "rollover_carry": 0.70,
+    "rollover_weak": 0.40,
+    "rollover_cut": 0.30,
+    "expiry_small": 0.20,
+    "expiry_watch": 0.40,
+    "hit_threshold_pct": 0.3,
+    "outlier_sigma": 4
+  },
+
+  "holidays": ["2026-12-25", "2026-12-31", "2027-01-01"],
+
+  "ai": {
+    "prompt_file": "prompts/system_v1.md",
+    "prompt_version": "v1",
+    "max_tokens": 3000,
+    "default_model": {"claude": "claude-opus-5-5", "openai": "gpt-6.2-sol"}
+  }
+}
