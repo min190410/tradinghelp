@@ -151,8 +151,17 @@ def build(st, ai_ans, ai_err):
             near = key.startswith("near")
             name = f"{SIDE[kind]} 벽" if is_wall else f"{SIDE[kind]} 미결 {'집중' if near else '최대'}"
             pts.append({"v": round(r["kospi"]), "name": name, "kind": kind, "up": up})
-    if fs.get("avg_kospi"):
-        pts.append({"v": round(fs["avg_kospi"]), "name": "외인 평균단가", "kind": "avg", "up": 1})
+    A = st.get("analysis")
+    avg_k = (A or {}).get("book", {}).get("avg_kospi") if A else fs.get("avg_kospi")
+    if avg_k:
+        pts.append({"v": round(avg_k), "name": "외인 평단", "kind": "avg", "up": 1})
+    if A:
+        for x in (A.get("support") or []) + (A.get("targets") or []):
+            if x["why"].startswith("외인 풋"):
+                pts.append({"v": x["kospi"], "name": "풋 매도 " + x["why"].split()[-1], "kind": "put", "up": 0})
+        for x in A.get("resistance") or []:
+            if x["why"].startswith("외인 콜"):
+                pts.append({"v": x["kospi"], "name": "콜 매도 " + x["why"].split()[-1], "kind": "call", "up": 1})
     pts.append({"v": round(m["kospi"]), "name": "현재", "kind": "now", "up": 0})
     seen, uniq = set(), []
     for p in sorted(pts, key=lambda p: p["v"]):
@@ -170,9 +179,22 @@ def build(st, ai_ans, ai_err):
     if mp:
         for s in ("put", "call"):
             for r in mp["sides"][s]["highlights"]:
+                pos_, jd = mp["sides"][s]["class"], judge(s, mp["sides"][s]["class"], round(r["kospi"]))
+                ao = ((A or {}).get("options") or {}).get(s)
+                if ao:
+                    kv = round(r["kospi"])
+                    if r["strike"] in ao.get("sold", []):
+                        pos_ = "매도 추정"
+                        jd = (f"풋 매도 · {kv:,} 위 회복 베팅" if kv > m["kospi"] else f"풋 매도 · {kv:,} 지지") if s == "put" else (
+                            f"콜 매도 · {kv:,} 저항" if kv > m["kospi"] else f"콜 매도 · 현재가 아래")
+                    elif r["strike"] in ao.get("bought", []):
+                        pos_ = "매수 추정"
+                        jd = "하락 보험" if s == "put" else f"{kv:,} 위 상승 베팅"
+                    else:
+                        pos_ = "주체 미상"
+                        jd = "외인 수급과 연결 안 됨"
                 inc.append({"label": f"{SIDE[s]} {kstr(r['strike'])} · {round(r['kospi']):,}", "oi": r["oi"], "chg": r["chg"],
-                            "position": mp["sides"][s]["class"], "judge": judge(s, mp["sides"][s]["class"], round(r["kospi"])),
-                            "vol": r["strike"] in mp["vol_trades"]})
+                            "position": pos_, "judge": jd, "vol": r["strike"] in mp["vol_trades"]})
         inc.sort(key=lambda x: -x["chg"])
     walls_txt = []
     if mp:
@@ -186,16 +208,30 @@ def build(st, ai_ans, ai_err):
             for x in kl.get(key) or []:
                 levels.append([lab, f"{x.get('kospi'):,} · {x.get('source', '')}" if isinstance(x.get("kospi"), (int, float)) else str(x)])
         levels.append(["무효화", ai_ans.get("invalidation", "")])
+    elif A:
+        sup = [x for x in A["support"] if x["kospi"] <= m["kospi"]][:2]
+        res = [x for x in A["resistance"] if x["kospi"] >= m["kospi"]][:2]
+        for x in sup:
+            levels.append(["지지", f"{x['kospi']:,} · {x['why']}"])
+        for x in res:
+            levels.append(["저항", f"{x['kospi']:,} · {x['why']}"])
+        levels.append(["무효화", A["invalidation"]])
     else:
         if fs.get("avg_kospi"):
             levels.append(["평균단가", f"{round(fs['avg_kospi']):,}"])
-    levels.insert(min(1, len(levels)), ["벽", ", ".join(walls_txt) if walls_txt else "확인된 벽 없음"])
-    series = [{"d": md(s["date"]), "amt": round(s["amt"]), "cum": round(s["cum_amt"])} for s in fs["series"]]
+    if not A or use_ai:
+        levels.insert(min(1, len(levels)), ["벽", ", ".join(walls_txt) if walls_txt else "확인된 벽 없음"])
+    if A and A.get("series"):
+        series = [{"d": md(x["d"]), "amt": x["amt"], "cum": x["cum"], "pos": x["pos"], "exp": x["exp"]} for x in A["series"]]
+    else:
+        series = [{"d": md(s["date"]), "amt": round(s["amt"]), "cum": round(s["cum_amt"])} for s in fs["series"]]
     rule = st["rule"]
     return {
         "asof": st["date"], "generated_at": st.get("generated_at"), "sample": st.get("sample", False),
         "is_expiry": st["is_expiry"],
-        "headline": (ai_ans.get("headline") if use_ai else None) or head_rule,
+        "headline": (ai_ans.get("headline") if use_ai else None) or (A and A["headline"]) or head_rule,
+        "analysis": A and {k_: A[k_] for k_ in ("label", "confidence", "score", "parts", "paragraphs", "support",
+                                                 "resistance", "invalidation", "targets", "book", "roll", "options", "chg_pct")},
         "market": {"kospi": m["kospi"], "kospi200": m["kospi200"], "futures": m["fut_close"], "ratio": m["ratio"]},
         "futures": {
             "window": [series[0]["d"], series[-1]["d"]], "series": series,
@@ -222,7 +258,8 @@ def build(st, ai_ans, ai_err):
                           "rows": board_rows(st["products"].get(k), m["kospi200"], m["ratio"]),
                           "pos": ({s: {"foreign": st["products"][k]["sides"][s]["foreign"],
                                        "oi_chg": st["products"][k]["sides"][s]["oi_chg"],
-                                       "class": st["products"][k]["sides"][s]["class"]} for s in ("call", "put")}
+                                       "class": (((A or {}).get("options") or {}).get(s) or {}).get("kind")
+                                       if (k == "monthly" and A) else st["products"][k]["sides"][s]["class"]} for s in ("call", "put")}
                                   if st["products"].get(k) else None)} for k in NAMES],
             "increases": inc,
             "last_known": st.get("foreign_last_known"),

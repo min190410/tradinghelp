@@ -146,6 +146,27 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .foot{flex-direction:column}
 }
 @media(max-width:400px){.row{grid-template-columns:minmax(0,1fr) 14px auto 14px minmax(0,1fr);gap:4px;font-size:10.5px}.row .k{font-size:11.5px}.row .k span{font-size:10px}.wrap{padding:18px 12px 36px}}
+
+.ana{margin-top:20px;padding:26px 28px}
+.paras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 36px;margin-top:14px}
+.paras article{border-top:1px solid var(--line);padding-top:14px}
+.paras article.wide{grid-column:1/-1}
+.paras h4{margin:0 0 8px;font-size:13px;font-weight:500;color:var(--faint)}
+.paras p{margin:0;font-size:15px;line-height:1.75;color:var(--ink);word-break:keep-all}
+.paras article.lead p{font-size:17px}
+.paras article.lead h4{color:var(--hl)}
+.oread{width:100%;border-collapse:collapse;font-size:13px;margin-top:4px}
+.oread th{font-weight:400;font-size:12px;color:var(--faint);text-align:left;padding:0 6px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.oread td{padding:9px 6px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.oread td.n{text-align:right;white-space:nowrap}
+@media(max-width:980px){.paras{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.ana{padding:20px 18px}.paras p{font-size:14.5px}.paras article.lead p{font-size:16px}
+.oread thead{display:none}.oread,.oread tbody,.oread tr,.oread td{display:block;width:100%}
+.oread tr{display:grid;grid-template-columns:auto auto auto minmax(0,1fr);gap:6px 12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.oread td{padding:0;border:0;text-align:left!important}
+.oread td:nth-child(5),.oread td:nth-child(6){grid-column:1/-1}
+.oread td:nth-child(5)::before{content:"해석 ";color:var(--faint);font-size:12px}
+.oread td:nth-child(6)::before{content:"추정 행사가 ";color:var(--faint);font-size:12px}}
 </style>
 </head>
 <body>
@@ -171,10 +192,15 @@ svg text{font:12px var(--sans);fill:var(--faint)}
   </div>
   <div class="side">
     <div class="g verdict" id="verdict"></div>
-    <div class="g kpi"><span class="lbl">누적 금액</span><span class="num" id="k1"></span><small id="k1s"></small></div>
-    <div class="g kpi"><span class="lbl">평균단가</span><span class="num" id="k2"></span><small id="k2s"></small></div>
-    <div class="g kpi"><span class="lbl">최근 3일</span><span class="num" id="k3"></span><small id="k3s"></small></div>
+    <div class="g kpi"><span class="lbl" id="k1l">누적 금액</span><span class="num" id="k1"></span><small id="k1s"></small></div>
+    <div class="g kpi"><span class="lbl" id="k2l">평균단가</span><span class="num" id="k2"></span><small id="k2s"></small></div>
+    <div class="g kpi"><span class="lbl" id="k3l">최근 3일</span><span class="num" id="k3"></span><small id="k3s"></small></div>
   </div>
+</section>
+
+<section class="g ana" id="ana" hidden>
+  <div class="chead"><h2>외인 포지션 분석</h2><span class="lbl" id="anasub"></span></div>
+  <div class="paras" id="paras"></div>
 </section>
 
 <section class="g lv">
@@ -202,6 +228,7 @@ svg text{font:12px var(--sans);fill:var(--faint)}
       <tbody id="tb"></tbody>
     </table>
     </div>
+    <div id="oread"></div>
     <h3 class="sub">외국인 옵션 포지션 성격</h3>
     <div class="scroll"><table class="pos">
       <thead><tr><th>상품</th><th>콜 외인</th><th style="text-align:right">콜 미결</th><th>콜 성격</th><th>풋 외인</th><th style="text-align:right">풋 미결</th><th>풋 성격</th></tr></thead>
@@ -248,18 +275,38 @@ function head(){
 }
 
 function verdict(){
-  const v=R.verdict,ai=v.ai,rule=v.rule;
+  const v=R.verdict,ai=v.ai,rule=v.rule,A=R.analysis;
   const ruleTxt=rule.score==null?rule.label:`${rule.label} · ${rule.score>0?"+":""}${rule.score}점`;
   let h=`<div class="vrow">`;
-  if(ai){h+=`<span class="tag">AI 판정</span><span class="tag2">규칙 판정 ${esc(ruleTxt)}</span>${v.same?"":`<span class="diff">판정 다름</span>`}</div><h3>${esc(ai.label)} · 확신도 ${esc(ai.confidence)}</h3><p>${esc(ai.text)}</p>`;}
-  else{h+=`<span class="tag">규칙 판정</span>${v.ai_error?`<span class="tag2">AI 없음</span>`:""}</div><h3>${esc(ruleTxt)}</h3><p>${esc(R.sections.futures||"")}</p>`;}
+  if(ai){h+=`<span class="tag">AI 판정</span><span class="tag2">분석 판정 ${esc(ruleTxt)}</span>${v.same?"":`<span class="diff">판정 다름</span>`}</div><h3>${esc(ai.label)} · 확신도 ${esc(ai.confidence)}</h3><p>${esc(ai.text)}</p>`;}
+  else if(A){h+=`<span class="tag">외인 분석</span><span class="tag2">점수 ${A.score>0?"+":""}${A.score}</span></div><h3>${esc(A.label)} · 확신도 ${esc(A.confidence)}</h3><p>${esc((A.parts||[]).map(([n,w])=>`${n} ${w>0?"+":""}${w}`).join(" · "))}</p>`;}
+  else{h+=`<span class="tag">규칙 판정</span></div><h3>${esc(ruleTxt)}</h3><p>${esc(R.sections.futures||"")}</p>`;}
   h+=`<dl class="lvls">${(v.levels||[]).map(([a,b])=>`<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`;
   $("verdict").innerHTML=h;
   const F=R.futures;
-  $("k1").textContent=sg(F.cum_amt)+"억";$("k1s").textContent=sg(F.cum_qty)+"계약";
-  $("k2").textContent=F.avg==null?"—":F.avg.toFixed(1);
-  $("k2s").textContent=F.avg==null?"":`코스피 ${f(F.avg_kospi)} · 현재가 ${F.gap>=0?"":"−"}${Math.abs(F.gap).toFixed(1)}p ${F.gap>=0?"위":"아래"}${F.pnl!=null?` · 평가익 약 ${sg(F.pnl)}억`:""}${F.avg_reliable?"":" · 참고용"}`;
-  $("k3").textContent=sg(F.last3_amt)+"억";$("k3s").textContent=`${sg(F.last3_qty)}계약 · 당일 ${sg(F.today_amt)}억`;
+  if(A&&A.book){const B=A.book;
+    $("k1l").textContent="외인 선물 잔고 · 추정";$("k1").textContent=sg(B.pos)+"계약";
+    $("k1s").textContent=`3개월 평잔 ${sg(B.avg_balance)} · 단순 누적 ${sg(B.raw_cum)}`;
+    $("k2l").textContent="평단 · 이동평균";$("k2").textContent=B.avg==null?"—":B.avg.toFixed(1);
+    $("k2s").textContent=B.avg==null?"":`코스피 ${f(B.avg_kospi)}${B.pnl!=null?` · 평가${B.pnl>=0?"익":"손"} ${sg(B.pnl)}억`:""}`;
+    $("k3l").textContent="당일 외인 선물";$("k3").textContent=sg(B.today.amt)+"억";
+    $("k3s").textContent=`${sg(B.today.qty)}계약 · ${B.today.action} · 5일 ${sg(B.q5)}계약`;
+  }else{
+    $("k1").textContent=sg(F.cum_amt)+"억";$("k1s").textContent=sg(F.cum_qty)+"계약";
+    $("k2").textContent=F.avg==null?"—":F.avg.toFixed(1);
+    $("k2s").textContent=F.avg==null?"":`코스피 ${f(F.avg_kospi)}${F.pnl!=null?` · 평가익 약 ${sg(F.pnl)}억`:""}`;
+    $("k3").textContent=sg(F.last3_amt)+"억";$("k3s").textContent=`${sg(F.last3_qty)}계약 · 당일 ${sg(F.today_amt)}억`;
+  }
+}
+function analysis(){
+  const A=R.analysis;if(!A)return;
+  $("ana").hidden=false;
+  $("anasub").textContent=A.book?`${A.book.start.slice(4,6)}/${A.book.start.slice(6)}부터 누적 · 추정 포함`:"";
+  const ord=t=>t==="펀드매니저 판단"?0:t==="시나리오"?1:2;
+  $("paras").innerHTML=[...A.paragraphs].sort((a,b)=>ord(a.title)-ord(b.title)).map(p=>{const k=p.title==="펀드매니저 판단",sc=p.title==="시나리오";return `<article class="${k?"lead wide":sc?"wide":""}"><h4>${esc(p.title)}</h4><p>${esc(p.text)}</p></article>`}).join("");
+  const O=A.options;if(!O)return;
+  const row=(nm,o)=>`<tr><td>${nm}</td><td class="n">${sg(o.q)}계약</td><td class="n">${o.a==null?"—":sg(o.a)+"억"}</td><td class="n">${o.prem!=null?o.prem.toFixed(1)+"p":"—"}</td><td>${esc(o.kind)}</td><td>${(o.strikes||[]).map(r=>`${r.strike} · ${f(r.kospi)}`).join(", ")||"—"}</td></tr>`;
+  $("oread").innerHTML=`<h3 class="sub" style="margin-top:22px">외인 옵션 수급 읽기 · 당일</h3><table class="oread"><thead><tr><th>구분</th><th style="text-align:right">순매수</th><th style="text-align:right">프리미엄</th><th style="text-align:right">평균</th><th>해석</th><th>추정 행사가</th></tr></thead><tbody>${row("콜",O.call)}${row("풋",O.put)}</tbody></table><p class="last">5일 합계 · 콜 ${sg(O.call.q5)}계약 ${sg(O.call.a5)}억 · 풋 ${sg(O.put.q5)}계약 ${sg(O.put.a5)}억</p>`;
 }
 
 const X=(w,i,n)=>pad.l+i*(w-pad.l-pad.r)/Math.max(1,n-1);
@@ -283,9 +330,10 @@ function drawCum(){
   el(svg,"circle",{cx:lx,cy:ly,r:5,fill:css("--hl")});
   el(svg,"line",{x1:lx,x2:lx,y1:ly+7,y2:ly+46,stroke:css("--hl"),"stroke-dasharray":"2 3"});
   const lt=el(svg,"text",{x:lx<w/3?lx+8:lx,y:ly+62,"text-anchor":lx<w/3?"start":"end"});lt.textContent=`${L.d} ${sg(L.cum)}`;lt.style.fill=css("--hl");lt.style.fontSize="13px";lt.style.fontWeight="500";
+  S.forEach((s_,i)=>{if(s_.exp){const x=X(w,i,n);el(svg,"line",{x1:x,x2:x,y1:t,y2:b,stroke:"rgba(255,255,255,.28)","stroke-dasharray":"2 4"});const tx=el(svg,"text",{x:x>w-pad.r-70?x-6:x+6,y:t+12,"text-anchor":x>w-pad.r-70?"end":"start"});tx.textContent=`${s_.d} 만기`;}});
   const hl=el(svg,"line",{y1:t,y2:b,stroke:"rgba(255,255,255,.25)","stroke-dasharray":"3 3",opacity:0}),hc=el(svg,"circle",{r:4,fill:css("--rose"),opacity:0});
   const hit=el(svg,"rect",{x:pad.l,y:0,width:Math.max(0,w-pad.l-pad.r),height:h,fill:"transparent"});
-  hit.addEventListener("pointermove",e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-pad.l)/((w-pad.l-pad.r)/Math.max(1,n-1)))));hl.setAttribute("x1",X(w,i,n));hl.setAttribute("x2",X(w,i,n));hl.setAttribute("opacity",1);hc.setAttribute("cx",X(w,i,n));hc.setAttribute("cy",Y(S[i].cum));hc.setAttribute("opacity",1);show(e,`${S[i].d}  누적 ${sg(S[i].cum)}억 · 당일 ${sg(S[i].amt)}억`)});
+  hit.addEventListener("pointermove",e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-pad.l)/((w-pad.l-pad.r)/Math.max(1,n-1)))));hl.setAttribute("x1",X(w,i,n));hl.setAttribute("x2",X(w,i,n));hl.setAttribute("opacity",1);hc.setAttribute("cx",X(w,i,n));hc.setAttribute("cy",Y(S[i].cum));hc.setAttribute("opacity",1);show(e,`${S[i].d}  누적 ${sg(S[i].cum)}억 · 당일 ${sg(S[i].amt)}억${S[i].pos!=null?` · 잔고 ${sg(S[i].pos)}계약`:""}`)});
   hit.addEventListener("pointerleave",()=>{hl.setAttribute("opacity",0);hc.setAttribute("opacity",0);hide()});
 }
 function drawDay(){
@@ -346,19 +394,19 @@ function options(){
   sl.addEventListener("scroll",()=>{const i=cur();tb.forEach((b,j)=>b.classList.toggle("on",j===i))},{passive:true});
 }
 function segs(){
-  const S=R.sections,names={futures:"선물",rollover:"롤오버",monthly:"월물 옵션",weekly_thu:"위클리 목",weekly_mon:"위클리 월",cross:"겹치는 자리"};
+  const S=R.sections,names=R.analysis?{monthly:"월물 옵션",weekly_thu:"위클리 목",weekly_mon:"위클리 월"}:{futures:"선물",rollover:"롤오버",monthly:"월물 옵션",weekly_thu:"위클리 목",weekly_mon:"위클리 월",cross:"겹치는 자리"};
   const dot={futures:"--rose",rollover:"--lav",monthly:"--mint",weekly_thu:"--lemon",weekly_mon:"--lemon",cross:"--apri"};
   $("seg").innerHTML=Object.keys(names).map(k=>{const t=S[k]||"데이터 없음",off=/^데이터 (없음|연결 전)/.test(t);return `<article class="g${off?" off":""}"><h3><i style="background:var(${dot[k]})"></i>${names[k]}</h3><p>${esc(t)}</p></article>`}).join("");
   const Q=R.quality||{},H=R.hit;
   const parts=["출처: LS증권 OPEN API 외국인 수급 · KRX OPEN API 미결제약정"];
   if(Q.unconfirmed&&Q.unconfirmed.length)parts.push("미확인: "+Q.unconfirmed.join(" · "));
-  parts.push(H&&H.rule!=null?`적중률 20거래일: 규칙 ${H.rule}%${H.ai!=null?` · AI ${H.ai}%`:""}`:`적중률: 20거래일 집계 중${H?` (${H.n}일)`:""}`);
+  parts.push(H&&H.rule!=null?`적중률 20거래일: 분석 ${H.rule}%${H.ai!=null?` · AI ${H.ai}%`:""}`:`적중률: 20거래일 집계 중${H?` (${H.n}일)`:""}`);
   parts.push(`코스피 환산 = 행사가 × ${R.market.ratio.toFixed(4)}`);
   if(R.verdict.ai)parts.push("판정 문장: AI 작성");
   if(R.verdict.ai_error)parts.push(R.verdict.ai_error);
   $("foot").innerHTML=parts.map(p=>`<span>${esc(p)}</span>`).join("");
 }
-function render(){head();verdict();options();segs();const draw=()=>{drawCum();drawDay();drawLvl()};const ro=new ResizeObserver(draw);ro.observe($("cum"));}
+function render(){head();verdict();analysis();options();segs();const draw=()=>{drawCum();drawDay();drawLvl()};const ro=new ResizeObserver(draw);ro.observe($("cum"));}
 fetch("report.json",{cache:"no-store"}).then(r=>r.json()).then(j=>{R=j;render()}).catch(()=>{$("headline").textContent="report.json을 불러오지 못했어요";$("asof").textContent="";});
 }
 </script>

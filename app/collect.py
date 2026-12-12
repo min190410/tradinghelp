@@ -128,6 +128,23 @@ def krx_futures(rows):
     return out
 
 
+def krx_contracts(rows):
+    """KRX 선물 일별 자료의 코스피200 선물 주간 행을 만기 순으로."""
+    out = []
+    for r in rows or []:
+        if str(r.get("PROD_NM", "")).strip() != "코스피200 선물" or "야간" in str(r.get("ISU_NM", "")):
+            continue
+        if r.get("MKT_NM") and r.get("MKT_NM") != "정규":
+            continue
+        m = re.search(r"F\s*(\d{6})", str(r.get("ISU_NM", "")))
+        if not m:
+            continue
+        out.append({"code": str(r.get("ISU_CD", "")).strip(), "ym": m.group(1),
+                    "close": num(r.get("TDD_CLSPRC")) or num(r.get("SETL_PRC")),
+                    "oi": num(r.get("ACC_OPNINT_QTY")) or 0, "volume": num(r.get("ACC_TRDVOL")) or 0})
+    return sorted(out, key=lambda x: x["ym"])
+
+
 def fetch_quote(ls, code):
     """선물 현재가(t2101): 장 마감 후에는 그날 종가·미결제약정."""
     o = ls.tr("fo_market", "t2101", {"t2101InBlock": {"focode": code}}).get("t2101OutBlock") or {}

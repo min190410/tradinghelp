@@ -12,6 +12,7 @@ import traceback
 from zoneinfo import ZoneInfo
 
 from . import ai, calc, collect, report, sample, store
+from . import analyst
 from .clients import KRXClient, LSClient
 from .settings import CFG, DATA, DOCS, ROOT, env, load_dotenv
 
@@ -206,6 +207,37 @@ def option_month(day):
     return f"{day.year}{day.month:02d}"
 
 
+def get_roll(krx, expiry):
+    """직전 만기 주간(만기 포함 6거래일) KRX 선물 미결로 롤오버 정보를 만들고 data/rolls.json에 남긴다."""
+    path = DATA / "rolls.json"
+    cache = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    key = calc.ds(expiry)
+    if key in cache:
+        return cache[key]
+    if not krx:
+        return None
+    days, d = [expiry], expiry
+    for _ in range(5):
+        d = calc.prev_trading(d, HOL)
+        days.insert(0, d)
+    last = collect.krx_contracts(krx.get("futures", key))
+    if not last:
+        return None
+    exp_ym = last[0]["ym"]
+    out = []
+    for day in days:
+        cs = collect.krx_contracts(krx.get("futures", calc.ds(day)))
+        near = next((c for c in cs if c["ym"] == exp_ym), None)
+        nxt = next((c for c in cs if c["ym"] > exp_ym), None)
+        out.append({"date": calc.ds(day), "near": near, "next": nxt})
+    info = analyst.roll_info(out)
+    if info:
+        cache[key] = info
+        DATA.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(cache, ensure_ascii=False, indent=1), encoding="utf-8")
+    return info
+
+
 # ---------------------------------------------------------------- 정규 실행
 def run(date_arg=None):
     load_dotenv()
@@ -226,10 +258,14 @@ def run(date_arg=None):
     if edate not in idx["kospi"]:
         print("오늘 지수 마감 자료가 없어 휴장으로 보고 실행하지 않아요:", edate)
         return
+    prev_expiry = start - dt.timedelta(days=1)
+    while not calc.is_trading(prev_expiry, HOL):
+        prev_expiry -= dt.timedelta(days=1)
+    prev_start = calc.window(prev_expiry, HOL)[0]
     inv = {}
     for kind in ("futures", "call", "put"):
         try:
-            inv[kind] = collect.parse_investor(collect.fetch_investor(ls, kind, sdate, edate), CFG["ls"]["investor"])
+            inv[kind] = collect.parse_investor(collect.fetch_investor(ls, kind, calc.ds(prev_start), edate), CFG["ls"]["investor"])
         except Exception as e:  # noqa: BLE001
             inv[kind] = {}
             unconfirmed.append({"futures": "외국인 선물 수급", "call": "외국인 콜 수급", "put": "외국인 풋 수급"}[kind])
@@ -373,6 +409,62 @@ def run(date_arg=None):
                "confidence_cap": ai.confidence_cap(unconfirmed, q1 == "검증 실패")}
     rule = calc.rule_verdict(fs, products, t["kospi200"], xs, q1)
 
+    # 펀드매니저식 분석: 직전 만기 이전 3개월 수급까지 이어 붙여 잔고·평단·평잔을 추정하고 옵션 수급을 행사가에 연결
+    analysis = None
+    try:
+        flow = []
+        for dd in sorted(inv["futures"]):
+            if calc.ds(prev_start) <= dd <= edate:
+                fv = inv["futures"][dd]
+                flow.append({"date": dd, "qty": fv.get("qty"), "amt": fv.get("amt_eok"),
+                             "close": (near_chart.get(dd) or {}).get("close") or fv.get("price")})
+        roll_prev = get_roll(krx, prev_expiry)
+        bk = analyst.book(flow, {calc.ds(prev_expiry)}, {calc.ds(prev_expiry): roll_prev} if roll_prev else {})
+        fr = analyst.futures_read(bk, flow, ratio, t["kospi"], t["kospi200"], t["fut_close"], sdate, R)
+        board = [dict(r) for r in (locals().get("mrows") or [])
+                 if abs(r["strike"] / t["kospi200"] - 1) <= 0.12]
+        opt, opt5 = {}, {}
+        recent = sorted(d_ for d_ in inv["call"] if d_ <= edate)[-5:]
+        for side in ("call", "put"):
+            cv = inv[side].get(edate, {})
+            opt[side] = analyst.side_read(side, cv.get("qty"), cv.get("amt_eok"), board, t["kospi200"], ratio)
+            opt5[side] = {"q": sum(inv[side][d_].get("qty") or 0 for d_ in recent),
+                          "a": sum(inv[side][d_].get("amt_eok") or 0 for d_ in recent),
+                          "days": [{"d": d_, "q": inv[side][d_].get("qty"), "a": inv[side][d_].get("amt_eok")} for d_ in recent]}
+        kd = sorted(x for x in idx["kospi"] if x < edate)
+        chg = (t["kospi"] / idx["kospi"][kd[-1]] - 1) * 100 if kd and idx["kospi"][kd[-1]] else None
+        mkt = {"kospi": t["kospi"], "k200": t["kospi200"], "ratio": ratio, "chg_pct": chg}
+        analysis = analyst.analyze(fr, opt, mkt, R, sdate, roll_prev, (products.get("monthly") or {}).get("peaks"))
+        cum = 0.0
+        long_series = []
+        for b in bk:
+            cum += b["amt"] or 0
+            long_series.append({"d": b["date"], "amt": round(b["amt"] or 0), "cum": round(cum), "pos": round(b["pos"]),
+                                "exp": bool(b["expiry"])})
+        analysis.update({
+            "book": {"pos": round(fr["pos"]), "avg": fr["avg"] and round(fr["avg"], 1),
+                     "avg_kospi": fr["avg_kospi"] and round(fr["avg_kospi"]), "pnl": fr["pnl"] and round(fr["pnl"]),
+                     "avg_balance": round(fr["avg_balance"]), "raw_cum": round(fr["raw_cum"]),
+                     "q5": round(fr["q5"]), "a5": round(fr["a5"]), "today": {"qty": fr["today"]["qty"], "amt": fr["today"]["amt"],
+                                                                             "action": fr["today"]["action"]},
+                     "expiry": fr["expiry"] and {k_: (round(v_, 3) if isinstance(v_, float) else v_) for k_, v_ in fr["expiry"]["expiry"].items()},
+                     "expiry_date": fr["expiry"] and fr["expiry"]["date"], "start": calc.ds(prev_start)},
+            "roll": roll_prev,
+            "options": {side: {"q": opt[side]["q"], "a": opt[side]["a"], "kind": opt[side]["kind"],
+                               "prem": opt[side]["prem"] and round(opt[side]["prem"], 1),
+                               "strikes": [{"strike": r["strike"], "kospi": round(r["strike"] * ratio), "price": r.get("price"),
+                                            "chg": r.get("chg")} for r in (opt[side]["walls"] or opt[side]["strikes"] or opt[side]["near"])],
+                               "sold": [r["strike"] for r in opt[side]["sold"]], "bought": [r["strike"] for r in opt[side]["bought"]],
+                               "q5": opt5[side]["q"], "a5": round(opt5[side]["a"]), "days": opt5[side]["days"]}
+                        for side in ("call", "put")},
+            "series": long_series, "chg_pct": chg and round(chg, 2),
+        })
+        rule = {"score": analysis["score"], "label": analysis["label"]}
+    except Exception as e:  # noqa: BLE001
+        import traceback
+        traceback.print_exc()
+        notes.append(f"분석 계산 실패: {e}")
+
     # 적중률: 지난 판정에 다음 날 등락 채우기
     vers = store.load_verdicts()
     kospi_by = {r["date"]: r.get("kospi") for r in store.load_daily()}
@@ -396,7 +488,7 @@ def run(date_arg=None):
     st = {"date": edate, "is_expiry": today == expiry, "generated_at": now_kst().isoformat(timespec="minutes"),
           "market": {"kospi": t["kospi"], "kospi200": t["kospi200"], "fut_close": t["fut_close"], "ratio": ratio},
           "fs": fs, "roll": roll, "products": products, "product_names": names, "xs": xs, "quality": quality,
-          "rule": rule, "hit": hit_info,
+          "rule": rule, "hit": hit_info, "analysis": analysis,
           "history": {"previous": [{"date": v["date"], "verdict": v.get("ai_label") or v["rule_label"],
                                     "evidence": (v.get("evidence") or "").split("|")} for v in prev],
                       "hit_rate_20d": hit_info}}
