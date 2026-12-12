@@ -385,11 +385,9 @@
    "X1": []
   },
   "quality": {
-   "Q1": "주의",
+   "Q1": "정상",
    "unconfirmed": [],
-   "notes": [
-    "전일 월물 미결 257개 행사가가 KRX 확정값과 다름 → KRX 값으로 고침"
-   ],
+   "notes": [],
    "confidence_cap": null
   },
   "rule_verdict": {

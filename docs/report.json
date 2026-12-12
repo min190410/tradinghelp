@@ -1,6 +1,6 @@
 {
  "asof": "20261211",
- "generated_at": "2026-12-12T23:38+09:00",
+ "generated_at": "2026-12-12T23:41+09:00",
  "sample": false,
  "is_expiry": false,
  "headline": "외국인 선물 누적 중립 +2,990계약 · 최근 3일 순매수",
@@ -1924,11 +1924,9 @@
   "cross": "겹치는 벽 없음."
  },
  "quality": {
-  "Q1": "주의",
+  "Q1": "정상",
   "unconfirmed": [],
-  "notes": [
-   "전일 월물 미결 257개 행사가가 KRX 확정값과 다름 → KRX 값으로 고침"
-  ],
+  "notes": [],
   "confidence_cap": null
  },
  "hit": {
