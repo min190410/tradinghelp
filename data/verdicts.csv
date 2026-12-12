@@ -1,2 +1,2 @@
 date,rule_label,rule_score,ai_label,ai_confidence,evidence,prompt_version,kospi,next_pct,rule_hit,ai_hit
-20261211,상방 우위,5.0,약한 상방,낮음,quality.Q1|quality.notes|F1|F2|F3|F4|F5|R1|R2|monthly.P1|monthly.O6|monthly.O7|monthly.O8|weekly_thu.P1|weekly_thu.O6|weekly_thu.O7|weekly_thu.O8|weekly_mon.P1|weekly_mon.O6|weekly_mon.O7|weekly_mon.O8|X1|analyst.book|analyst.invalidation|rule_verdict,v1,5064.32,,,
+20261211,상방 우위,5.0,약한 상방,낮음,quality.Q1|quality.unconfirmed|quality.confidence_cap|F1|F2|F3|F4|F5|futures.avg_price_reliable|R1|R2|monthly.P1|monthly.O6|monthly.O7|monthly.O8|weekly_thu.P1|weekly_thu.O6|weekly_thu.O7|weekly_thu.O8|weekly_mon.P1|weekly_mon.O6|weekly_mon.O7|weekly_mon.O8|X1|analyst.book|analyst.invalidation|rule_verdict|history.previous,v1,5064.32,,,
