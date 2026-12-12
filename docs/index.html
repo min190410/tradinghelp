@@ -119,19 +119,19 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .row{grid-template-columns:minmax(0,1.15fr) 26px auto 26px minmax(0,1fr);gap:6px;font-size:11px;height:22px}
 .row .k{font-size:12px}
 .row .k span{font-size:10.5px}
-.tbl table,.tbl thead,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
-.tbl thead{display:none}
-.tbl tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
-.tbl tbody td{padding:0;border:0;white-space:normal;text-align:left}
-.tbl table:not(.pos) tbody tr{grid-template-columns:auto auto minmax(0,1fr);gap:8px 16px}
-.tbl table:not(.pos) td:nth-child(1){grid-column:1/3;grid-row:1;font-size:15px}
-.tbl table:not(.pos) td:nth-child(4){grid-column:3;grid-row:1;text-align:right}
-.tbl table:not(.pos) td:nth-child(2){grid-column:1;grid-row:2;text-align:left}
-.tbl table:not(.pos) td:nth-child(3){grid-column:2;grid-row:2;text-align:left}
-.tbl table:not(.pos) td:nth-child(2)::before{content:"미결 ";color:var(--faint);font-size:12px}
-.tbl table:not(.pos) td:nth-child(3)::before{content:"증감 ";color:var(--faint);font-size:12px}
-.tbl table:not(.pos) td:nth-child(5){grid-column:1/-1;grid-row:3;font-size:13px}
-.tbl table:not(.pos) td[colspan]{grid-column:1/-1}
+.tbl table:not(.sv):not(.cyc),.tbl table:not(.sv):not(.cyc) thead,.tbl table:not(.sv):not(.cyc) tbody,.tbl table:not(.sv):not(.cyc) tr,.tbl table:not(.sv):not(.cyc) td{display:block;width:100%}
+.tbl table:not(.sv):not(.cyc) thead{display:none}
+.tbl table:not(.sv):not(.cyc) tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tbl table:not(.sv):not(.cyc) tbody td{padding:0;border:0;white-space:normal;text-align:left}
+.tbl table:not(.pos):not(.sv):not(.cyc) tbody tr{grid-template-columns:auto auto minmax(0,1fr);gap:8px 16px}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(1){grid-column:1/3;grid-row:1;font-size:15px}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(4){grid-column:3;grid-row:1;text-align:right}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(2){grid-column:1;grid-row:2;text-align:left}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(3){grid-column:2;grid-row:2;text-align:left}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(2)::before{content:"미결 ";color:var(--faint);font-size:12px}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(3)::before{content:"증감 ";color:var(--faint);font-size:12px}
+.tbl table:not(.pos):not(.sv):not(.cyc) td:nth-child(5){grid-column:1/-1;grid-row:3;font-size:13px}
+.tbl table:not(.pos):not(.sv):not(.cyc) td[colspan]{grid-column:1/-1}
 .pos tbody tr{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) auto}
 .pos tbody td:nth-child(1){grid-column:1/-1;font-size:15px;color:var(--ink)}
 .pos tbody td:nth-child(2)::before,.pos tbody td:nth-child(5)::before{content:"외인 ";color:var(--faint);font-size:12px}
@@ -177,18 +177,30 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .sv .act{white-space:nowrap}
 .sv .wk{font-size:11px;color:var(--faint)}
 @media(max-width:600px){
-.sv thead{display:none}.sv,.sv tbody,.sv tr,.sv td{display:block;width:100%}
-.sv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:11px 0;border-bottom:1px solid var(--line)}
-.sv td{padding:0;border:0;text-align:left!important}
-.sv td:nth-child(1){grid-column:1;font-size:15px}.sv td:nth-child(7){grid-column:2;grid-row:1;text-align:right!important}
-.sv td:nth-child(2),.sv td:nth-child(3),.sv td:nth-child(4){display:inline-block;width:auto}
-.sv td:nth-child(2)::before{content:"미결 ";color:var(--faint);font-size:12px}
-.sv td:nth-child(3)::before{content:"외인 당일 ";color:var(--faint);font-size:12px}
-.sv td:nth-child(4)::before{content:"누적 ";color:var(--faint);font-size:12px}
-.sv td:nth-child(2){grid-column:1/-1}.sv td:nth-child(3){grid-column:1/-1}.sv td:nth-child(4){grid-column:1/-1}
-.sv td:nth-child(5),.sv td:nth-child(6){grid-column:1/-1}
-.sv tr.sell td:first-child{box-shadow:none;padding-left:0}
-.sv tr.sell{box-shadow:inset 3px 0 0 var(--hl);padding-left:10px}
+.tbl table.sv,.tbl table.sv tbody{display:block;width:100%}
+.tbl table.sv thead{display:none}
+.tbl table.sv tr{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;gap:6px 14px;padding:12px 0 12px 0;border-bottom:1px solid var(--line)}
+.tbl table.sv td{display:block;padding:0;border:0;text-align:left;white-space:nowrap}
+.tbl table.sv td:nth-child(1){grid-column:1/4;grid-row:1;font-size:15px}
+.tbl table.sv td:nth-child(7){grid-column:4;grid-row:1;text-align:right;color:var(--mute)}
+.tbl table.sv td:nth-child(2){grid-column:1;grid-row:2}
+.tbl table.sv td:nth-child(3){grid-column:2;grid-row:2}
+.tbl table.sv td:nth-child(4){grid-column:3/5;grid-row:2}
+.tbl table.sv td:nth-child(2)::before{content:"미결 ";color:var(--faint);font-size:12px}
+.tbl table.sv td:nth-child(3)::before{content:"외인 ";color:var(--faint);font-size:12px}
+.tbl table.sv td:nth-child(4)::before{content:"누적 ";color:var(--faint);font-size:12px}
+.tbl table.sv td:nth-child(5){grid-column:1/-1;grid-row:3;color:var(--ink)}
+.tbl table.sv td:nth-child(6){grid-column:1/-1;grid-row:4;white-space:normal;color:var(--mute);font-size:12.5px}
+.tbl table.sv tr.sell{box-shadow:inset 3px 0 0 var(--hl);padding-left:12px}
+.tbl table.sv tr.sell td:first-child{box-shadow:none;padding-left:0}
+}
+@media(max-width:600px){
+.tbl table.cyc,.tbl table.cyc tbody,.tbl table.cyc tr,.tbl table.cyc td{display:block;width:100%}
+.tbl table.cyc thead{display:none}
+.tbl table.cyc tr{padding:10px 0;border-bottom:1px solid var(--line)}
+.tbl table.cyc td{border:0;padding:2px 0;text-align:left!important}
+.tbl table.cyc td:first-child{font-size:15px;margin-bottom:4px}
+.tbl table.cyc td[data-h]::before{content:attr(data-h) "  ";color:var(--faint);font-size:12px}
 }
 </style>
 </head>
@@ -352,7 +364,8 @@ function analysis(){
     $("svb").innerHTML=all.map(x=>`<tr class="${/신규 매도/.test(x.act)?"sell":""}"><td>${x.side==="call"?"콜":"풋"} ${x.strike} · ${f(x.kospi)}${x.wk?` <span class="wk">위클리</span>`:""}</td><td class="n">${sg(x.chg)}</td><td class="n">${sg(x.x)}</td><td class="n">${x.wk?"—":sg(x.cum)}</td><td class="act">${esc(x.act)}</td><td>${esc(x.mean)}</td><td>${esc(x.conf)}</td></tr>`).join("");
     if(cy){$("cyh1").textContent=`이번 ${cy.start.slice(4,6)}/${cy.start.slice(6)}~`;$("cyh2").textContent=`직전 ~${cy.prev_end.slice(4,6)}/${cy.prev_end.slice(6)} 만기`;
       const c=(o)=>`${sg(o.q)}계약 · ${sg(o.a)}억`;
-      $("cyb").innerHTML=`<tr><td>외인 콜</td><td class="n">${c(cy.now.call)}</td><td class="n">${c(cy.prev.call)}</td></tr><tr><td>외인 풋</td><td class="n">${c(cy.now.put)}</td><td class="n">${c(cy.prev.put)}</td></tr>`;}
+      const h1=$("cyh1").textContent,h2=$("cyh2").textContent;
+      $("cyb").innerHTML=["call","put"].map(k=>`<tr><td>외인 ${k==="call"?"콜":"풋"}</td><td class="n" data-h="${esc(h1)}">${c(cy.now[k])}</td><td class="n" data-h="${esc(h2)}">${c(cy.prev[k])}</td></tr>`).join("");}
     if(A.delta)$("dlt").textContent=`외인 델타 · 옵션 ${sg(A.delta.options)} + 선물 ${sg(A.delta.futures)} = ${sg(A.delta.total)}계약`;
   }
   const O=A.options;if(!O)return;
