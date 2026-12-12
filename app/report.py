@@ -229,7 +229,8 @@ def build(st, ai_ans, ai_err):
     return {
         "asof": st["date"], "generated_at": st.get("generated_at"), "sample": st.get("sample", False),
         "is_expiry": st["is_expiry"],
-        "headline": (ai_ans.get("headline") if use_ai else None) or (A and A["headline"]) or head_rule,
+        "headline": ((ai_ans.get("headline") if use_ai and len(ai_ans.get("headline") or "") <= 34 else None)
+                     or (A and A["headline"]) or head_rule),
         "analysis": A and {k_: A[k_] for k_ in ("label", "confidence", "score", "parts", "paragraphs", "support",
                                                  "resistance", "invalidation", "targets", "book", "roll", "options", "chg_pct")},
         "market": {"kospi": m["kospi"], "kospi200": m["kospi200"], "futures": m["fut_close"], "ratio": m["ratio"]},

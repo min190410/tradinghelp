@@ -20,6 +20,7 @@ h1,h2,h3{font-family:var(--sans);font-weight:500;margin:0;letter-spacing:-.02em}
 .num{font-family:var(--sans);font-weight:300;letter-spacing:-.03em}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .top{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 32px;padding-bottom:24px;border-bottom:1px solid var(--line);margin-bottom:24px}
+.top>div:first-child{min-width:0;flex:1 1 auto;max-width:100%}
 .top h1{font-size:clamp(15px,3.2vw,46px);line-height:1.12;white-space:nowrap}
 .meta{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;color:var(--mute);justify-content:flex-end}
 .meta b{font-weight:500;color:var(--ink)}
@@ -265,9 +266,18 @@ const hide=()=>tip.style.opacity=0;
 const pad={l:58,r:18};const narrow=()=>innerWidth<600;
 let R=null;
 
+function fitHead(){
+  const h=$("headline");h.style.fontSize="";h.style.whiteSpace="";
+  if(innerWidth<600)return;
+  let fs=parseFloat(getComputedStyle(h).fontSize);
+  while(h.scrollWidth>h.clientWidth+1&&fs>20){fs-=1;h.style.fontSize=fs+"px";}
+  if(h.scrollWidth>h.clientWidth+1){h.style.whiteSpace="normal";h.style.wordBreak="keep-all";}
+}
+addEventListener("resize",()=>{if(R)fitHead()});
 function head(){
   const d=R.asof;$("asof").textContent=`${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)} 장 마감${R.is_expiry?" · 선물 만기일":""}`;
   $("headline").textContent=R.headline;
+  fitHead();
   $("note").textContent=R.sample?"샘플 · 12/10 이미지에서 옮긴 값이며 선물 일별 값은 차트에서 읽은 근사치":(R.generated_at?`갱신 ${R.generated_at.replace("T"," ").slice(0,16)}`:"");
   const m=R.market;
   $("meta").innerHTML=`<span>코스피 <b>${esc(f(m.kospi))}</b></span><span>코스피200 <b>${esc(m.kospi200.toFixed(2))}</b></span><span>선물 <b>${esc(m.futures!=null?m.futures.toFixed(2):"—")}</b></span>`;
