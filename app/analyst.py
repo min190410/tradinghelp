@@ -247,8 +247,116 @@ def side_read(side, q, a, board, k200, ratio, label_days=""):
     return out
 
 
+# ---------------------------------------------------------------- 행사가별 외인 배분
+def allocate(rows, Q, A_eok):
+    """외인 순매수 계약수 Q와 프리미엄 A(억)를 행사가별로 나눈다.
+
+    가정: 외인은 거래가 많은 행사가에서 거래량에 비례해 움직이고, 행사가별 몫은 가격에 대해 선형
+    x_k = v_k·(a + b·p_k). 두 조건 Σx_k = Q, Σx_k·p_k = A/MULT 로 a, b를 푼다.
+    계약수와 프리미엄의 부호가 엇갈리면 b가 커져 비싼 행사가와 싼 행사가의 부호가 갈린다(스프레드).
+    한 행사가 몫은 그날 거래량을 넘지 않게 자르고 나머지로 다시 푼다."""
+    cs = [r for r in rows if (r.get("price") or 0) > 0 and (r.get("volume") or 0) > 0]
+    for r in rows:
+        r["x"] = 0.0
+        # 외인 몫은 미결이 실제로 움직인 행사가에 몰린다고 보고, 거래량은 일부만 반영
+        r["w"] = abs(r.get("chg") or 0) + 0.1 * (r.get("volume") or 0)
+    if not cs or Q is None or A_eok is None:
+        return rows
+    P = A_eok / MULT
+    free, fixedQ, fixedP = list(cs), 0.0, 0.0
+    for _ in range(6):
+        S0 = sum(r["w"] for r in free)
+        S1 = sum(r["w"] * r["price"] for r in free)
+        S2 = sum(r["w"] * r["price"] ** 2 for r in free)
+        q, pp = Q - fixedQ, P - fixedP
+        det = S0 * S2 - S1 * S1
+        if S0 <= 0:
+            break
+        if abs(det) < 1e-9 * max(1.0, S0 * S2):
+            a, b = q / S0, 0.0
+        else:
+            a, b = (q * S2 - pp * S1) / det, (S0 * pp - S1 * q) / det
+        over = []
+        for r in free:
+            r["x"] = r["w"] * (a + b * r["price"])
+            if abs(r["x"]) > r["volume"]:
+                over.append(r)
+        if not over:
+            break
+        for r in over:
+            r["x"] = sgn(r["x"]) * r["volume"]
+            fixedQ += r["x"]
+            fixedP += r["x"] * r["price"]
+            free.remove(r)
+        if not free:
+            break
+    return rows
+
+
+ROLE = {
+    ("call", 1, 1): ("콜 신규 매수", "상승 베팅", +1), ("call", -1, 1): ("콜 신규 매도", "저항 벽", -1),
+    ("call", 1, -1): ("콜 환매수", "저항 해제", +1), ("call", -1, -1): ("콜 전매도", "상승 베팅 정리", -1),
+    ("put", -1, 1): ("풋 신규 매도", "지지 벽", +1), ("put", 1, 1): ("풋 신규 매수", "하락 베팅·보험", -1),
+    ("put", 1, -1): ("풋 환매수", "지지 해제", -1), ("put", -1, -1): ("풋 전매도", "하락 대비 정리", +1),
+}
+
+
+def strike_views(rows, cum, ratio, k200, top=12):
+    """행사가별 판정. rows: 오늘 보드(+x). cum: {(side,strike): 사이클 누적 추정}."""
+    out = []
+    for r in rows:
+        chg = r.get("chg") or 0
+        x = r.get("x") or 0
+        if chg == 0 and abs(x) < 50:
+            continue
+        c = cum.get((r["side"], r["strike"]), x)
+        base = abs(chg) if chg else max(r.get("volume") or 0, 1)
+        share = abs(x) / base if base else 0
+        if abs(x) < 10:
+            act, mean, conf, sc = "외인 비중 작음", "개인·기관 주도", "—", 0
+        else:
+            act, mean, sc = ROLE[(r["side"], sgn(x), 1 if chg >= 0 else -1)]
+            conf = "높음" if share >= 0.3 else "보통" if share >= 0.1 else "낮음"
+        kv = round(r["strike"] * ratio)
+        if act.endswith("매도") and mean.endswith("벽"):
+            if r["side"] == "put" and r["strike"] > k200:
+                mean = "현재가 위 풋 매도 · 회복 베팅"
+            if r["side"] == "call" and r["strike"] < k200:
+                mean = "현재가 아래 콜 매도"
+        out.append({"product": r.get("product", "monthly"), "side": r["side"], "strike": r["strike"], "kospi": kv,
+                    "oi": r.get("oi"), "chg": chg, "volume": r.get("volume"), "price": r.get("price"),
+                    "x": round(x), "cum": round(c), "share": round(share, 2), "act": act, "mean": mean, "conf": conf,
+                    "score": sc, "delta": r.get("delta")})
+    out.sort(key=lambda v: -(max(v["chg"], 0) + abs(v["x"])))
+    return out[:top]
+
+
+def option_delta(cum_rows, board):
+    """사이클 누적 추정 포지션 × 오늘 델타 = 외인 옵션의 선물 환산 계약."""
+    dl = {(r["side"], r["strike"]): r.get("delta") for r in board}
+    tot = 0.0
+    for (side, k_), x in cum_rows.items():
+        d = dl.get((side, k_))
+        if d is not None:
+            tot += x * d
+    return tot
+
+
 # ---------------------------------------------------------------- 종합
-def verdict(fr, opt, mkt, R):
+CONF_W = {"높음": 1.0, "보통": 0.6, "낮음": 0.3}
+
+
+def option_score(ov):
+    """행사가별 판정(신규 매수·매도 방향 × 확신도 × 외인 몫)을 모아 옵션 쪽 점수와 델타 점수를 만든다."""
+    views = (ov or {}).get("views") or []
+    raw = sum(v["score"] * CONF_W.get(v["conf"], 0) * min(abs(v["x"]), 3000) / 1000 for v in views)
+    opt_s = max(-2.0, min(2.0, raw))
+    d = (ov or {}).get("opt_delta") or 0
+    d_s = sgn(d) if abs(d) >= 1000 else 0
+    return round(opt_s, 1), d_s
+
+
+def verdict(fr, opt, mkt, R, ov=None):
     parts, s = [], 0.0
     pos = fr["pos"]
     if pos >= 10000:
@@ -270,14 +378,25 @@ def verdict(fr, opt, mkt, R):
     if abs(fr["q5"]) >= 3000:
         s += 0.5 * sgn(fr["q5"])
         parts.append(("5일 흐름", 0.5 * sgn(fr["q5"])))
-    for side in ("call", "put"):
-        o = opt.get(side)
-        if o and o["score"]:
-            s += o["score"]
-            parts.append((("콜" if side == "call" else "풋") + " " + o["kind"], o["score"]))
+    if ov:
+        os_, ds_ = option_score(ov)
+        if os_:
+            s += os_
+            parts.append(("행사가별 외인 옵션 포지션", os_))
+        if ds_:
+            s += ds_
+            parts.append(("외인 옵션 델타 " + ("롱" if ds_ > 0 else "숏"), ds_))
+        opt_dir_v = sgn(os_ + ds_)
+    else:
+        for side in ("call", "put"):
+            o = opt.get(side)
+            if o and o["score"]:
+                s += o["score"]
+                parts.append((("콜" if side == "call" else "풋") + " " + o["kind"], o["score"]))
+        opt_dir_v = sgn(sum((opt.get(x) or {}).get("score", 0) for x in ("call", "put")))
     label = "상방 우위" if s >= 3.5 else "약한 상방" if s >= 1 else "중립" if s > -1 else "약한 하방" if s > -3.5 else "하방 우위"
     fut_dir = sgn(pos) if abs(pos) >= 3000 else 0
-    opt_dir = sgn(sum((opt.get(x) or {}).get("score", 0) for x in ("call", "put")))
+    opt_dir = opt_dir_v
     agree = fut_dir and opt_dir and fut_dir == opt_dir
     conflict = fut_dir and opt_dir and fut_dir != opt_dir
     conf = "보통" if agree else "낮음" if conflict else "낮음"
@@ -286,8 +405,8 @@ def verdict(fr, opt, mkt, R):
     return {"score": round(s, 1), "label": label, "confidence": conf, "parts": parts}
 
 
-def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None):
-    v = verdict(fr, opt, mkt, R)
+def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
+    v = verdict(fr, opt, mkt, R, ov)
     ratio, kospi = mkt["ratio"], mkt["kospi"]
     pos, avg_k = fr["pos"], fr["avg_kospi"]
     paras = []
@@ -333,30 +452,44 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None):
         paras.append({"title": "롤오버 · 만기 정리", "text": p2})
 
     # 레벨
-    support, resist = [], []
-    targets = []
-    for side, bucket in (("put", support), ("call", resist)):
-        o = opt.get(side)
-        if o:
-            for r in o["walls"]:
-                kv = round(r["strike"] * ratio)
-                item = {"kospi": kv, "why": f"외인 {'풋' if side == 'put' else '콜'} 매도 추정 {k(r['strike'])}"}
-                if side == "put" and kv > kospi:
-                    targets.append(item)  # 현재가 위 행사가 풋 매도 = 그 위로 돌아온다는 베팅
-                elif side == "call" and kv < kospi:
-                    support.append(dict(item, why=item["why"] + "(현재가 아래)"))
-                else:
-                    bucket.append(item)
+    support, resist, targets = [], [], []
+    views = (ov or {}).get("views") or []
+    vmap = {(x["side"], x["strike"]): x for x in views}
+    if ov:
+        for x in views:
+            if x["conf"] == "—":
+                continue
+            kv = x["kospi"]
+            if x["act"] == "풋 신규 매도":
+                item = {"kospi": kv, "why": f"외인 풋 매도 {k(x['strike'])}·확신 {x['conf']}"}
+                (targets if kv > kospi else support).append(item)
+            elif x["act"] == "콜 신규 매도":
+                item = {"kospi": kv, "why": f"외인 콜 매도 {k(x['strike'])}·확신 {x['conf']}"}
+                (resist if kv >= kospi else support).append(item)
+    else:
+        for side, bucket in (("put", support), ("call", resist)):
+            o = opt.get(side)
+            if o:
+                for r in o["walls"]:
+                    kv = round(r["strike"] * ratio)
+                    item = {"kospi": kv, "why": f"외인 {'풋' if side == 'put' else '콜'} 매도 추정 {k(r['strike'])}"}
+                    if side == "put" and kv > kospi:
+                        targets.append(item)
+                    elif side == "call" and kv < kospi:
+                        support.append(dict(item, why=item["why"] + "(현재가 아래)"))
+                    else:
+                        bucket.append(item)
     for key, bucket, nm in (("near_put", support, "풋 미결 집중"), ("far_put", support, "풋 미결 최대"),
                             ("near_call", resist, "콜 미결 집중"), ("far_call", resist, "콜 미결 최대")):
         r = (peaks or {}).get(key)
         if r:
-            sd = opt.get("put" if "put" in key else "call") or {}
+            side = "put" if "put" in key else "call"
+            x = vmap.get((side, r["strike"]))
             tag = ""
-            if any(x["strike"] == r["strike"] for x in sd.get("bought") or []):
-                tag = " · 외인은 보험 매수 쪽" if "put" in key else " · 외인은 매수 쪽"
-            elif any(x["strike"] == r["strike"] for x in sd.get("sold") or []):
-                tag = " · 외인 매도 추정"
+            if x and x["conf"] != "—":
+                tag = f" · {x['act']}({x['conf']})"
+            elif x:
+                tag = " · 외인 비중 작음"
             bucket.append({"kospi": round(r["strike"] * ratio), "why": f"{nm} {k(r['strike'])}{tag}"})
     if avg_k:
         (support if kospi >= avg_k else resist).append(
@@ -367,14 +500,47 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None):
     res_above = [x for x in resist if x["kospi"] >= kospi]
 
     # 3. 옵션
-    ot = " ".join(o["text"] for o in (opt.get("call"), opt.get("put")) if o)
-    if ot and targets:
-        ot += (" 특히 " + "·".join(f"{x['kospi']:,}" for x in targets) + " 자리는 지금 지수보다 위에 있는 행사가라, 여기서 풋을 판 건 "
-               "만기까지 그 위로 돌아온다는 공격적인 상방 베팅이에요. 반대로 그 아래에 머물면 외인 풋 매도가 손실이 나서 "
-               "헤지 매도(선물 매도)가 나올 수 있는 자리이기도 해요.")
-    if ot:
-        ot += " 외인 옵션 수급은 월물·위클리 합계라 행사가 연결은 가격과 미결 증가로 맞춘 추정이에요."
-        paras.append({"title": "옵션 · 외인이 깐 자리", "text": ot})
+    if ov:
+        cy = ov["cycle"]
+        nw, pv = cy["now"], cy["prev"]
+        ot = (f"이번 옵션 사이클({md(cy['start'])}~) 외인 누적은 콜 {sg(nw['call']['q'])}계약({sg(nw['call']['a'])}억), "
+              f"풋 {sg(nw['put']['q'])}계약({sg(nw['put']['a'])}억)이에요. 직전 사이클({md(cy['prev_start'])}~{md(cy['prev_end'])} 만기 결제)은 "
+              f"콜 {sg(pv['call']['q'])}계약({sg(pv['call']['a'])}억), 풋 {sg(pv['put']['q'])}계약({sg(pv['put']['a'])}억)으로 마감했어요. "
+              f"프리미엄 금액이 마이너스면 외인이 옵션을 팔아 돈을 받은 쪽, 플러스면 돈을 내고 산 쪽이에요.")
+        groups = {}
+        for x in views:
+            if x["conf"] in ("—",):
+                continue
+            groups.setdefault(x["act"], []).append(x)
+        say = []
+        for act in ("풋 신규 매도", "콜 신규 매도", "콜 신규 매수", "풋 신규 매수", "풋 환매수", "콜 환매수", "풋 전매도", "콜 전매도"):
+            xs = groups.get(act)
+            if not xs:
+                continue
+            lst = ", ".join(f"{k(x['strike'])}({x['kospi']:,}) {sg(x['x'])}계약·확신 {x['conf']}" for x in xs[:3])
+            say.append(f"{act} → {xs[0]['mean']}: {lst}")
+        if say:
+            ot2 = "행사가별로 보면 " + " / ".join(say) + "."
+        else:
+            ot2 = "미결이 늘어난 행사가 중 외인 몫이 뚜렷한 곳은 없어요."
+        if targets:
+            ot2 += (" " + "·".join(f"{x['kospi']:,}" for x in targets) + "는 지금 지수보다 위 행사가의 풋 매도라, 만기까지 그 위로 "
+                    "돌아온다는 공격적 상방 베팅이자 그 아래에 머물면 외인 헤지 매도가 나올 수 있는 자리예요.")
+        od, fp = ov["opt_delta"], ov["fut_pos"]
+        tot = od + fp
+        ot3 = (f"외인 옵션 포지션을 선물로 환산(델타)하면 {sg(od)}계약, 선물 잔고 {sg(fp)}계약과 합치면 {sg(tot)}계약 "
+               + ("롱 노출이라 지수가 오를 때 이익이 나는 쪽에 서 있어요." if tot > 0 else "숏 노출이라 지수가 내릴 때 이익이 나는 쪽에 서 있어요." if tot < 0 else "중립이에요."))
+        paras.append({"title": "옵션 · 만기 사이클 누적", "text": ot})
+        paras.append({"title": "옵션 · 행사가별 외인 판정", "text": ot2 + " 행사가별 외인 몫은 외인 콜·풋 순매수의 계약수와 프리미엄을 거래량·가격으로 나눈 추정이에요."})
+        paras.append({"title": "외인 전체 노출 · 델타", "text": ot3})
+    else:
+        ot = " ".join(o["text"] for o in (opt.get("call"), opt.get("put")) if o)
+        if ot and targets:
+            ot += (" 특히 " + "·".join(f"{x['kospi']:,}" for x in targets) + " 자리는 지금 지수보다 위에 있는 행사가라, 여기서 풋을 판 건 "
+                   "만기까지 그 위로 돌아온다는 공격적인 상방 베팅이에요.")
+        if ot:
+            ot += " 외인 옵션 수급은 월물·위클리 합계라 행사가 연결은 가격과 미결 증가로 맞춘 추정이에요."
+            paras.append({"title": "옵션 · 외인이 깐 자리", "text": ot})
 
     # 4. 종합
     lab = v["label"]

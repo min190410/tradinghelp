@@ -178,7 +178,8 @@ def parse_board(resp):
                 "call" if block.endswith("1") else "put")
             rows.append({"side": side, "strike": num(r.get("actprice")), "kospi": num(r.get("jisuconv")),
                          "oi": num(r.get("mgjv")) or 0, "chg": num(r.get("mgjvupdn")) or 0,
-                         "volume": num(r.get("volume")) or 0, "price": num(r.get("price")), "code": code})
+                         "volume": num(r.get("volume")) or 0, "price": num(r.get("price")), "code": code,
+                         "delta": num(r.get("delt")), "iv": num(r.get("iv"))})
     return [r for r in rows if r["strike"]]
 
 

@@ -168,6 +168,28 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .oread td:nth-child(5),.oread td:nth-child(6){grid-column:1/-1}
 .oread td:nth-child(5)::before{content:"해석 ";color:var(--faint);font-size:12px}
 .oread td:nth-child(6)::before{content:"추정 행사가 ";color:var(--faint);font-size:12px}}
+
+.sv,.cyc{width:100%;border-collapse:collapse;font-size:13px}
+.sv th,.cyc th{font-weight:400;font-size:12px;color:var(--faint);text-align:left;padding:0 6px 8px 0;border-bottom:1px solid var(--line);white-space:nowrap}
+.sv td,.cyc td{padding:9px 6px 9px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.sv td.n,.cyc td.n{text-align:right;white-space:nowrap}
+.sv tr.sell td:first-child{box-shadow:inset 3px 0 0 var(--hl);padding-left:8px}
+.sv .act{white-space:nowrap}
+.sv .wk{font-size:11px;color:var(--faint)}
+@media(max-width:600px){
+.sv thead{display:none}.sv,.sv tbody,.sv tr,.sv td{display:block;width:100%}
+.sv tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.sv td{padding:0;border:0;text-align:left!important}
+.sv td:nth-child(1){grid-column:1;font-size:15px}.sv td:nth-child(7){grid-column:2;grid-row:1;text-align:right!important}
+.sv td:nth-child(2),.sv td:nth-child(3),.sv td:nth-child(4){display:inline-block;width:auto}
+.sv td:nth-child(2)::before{content:"미결 ";color:var(--faint);font-size:12px}
+.sv td:nth-child(3)::before{content:"외인 당일 ";color:var(--faint);font-size:12px}
+.sv td:nth-child(4)::before{content:"누적 ";color:var(--faint);font-size:12px}
+.sv td:nth-child(2){grid-column:1/-1}.sv td:nth-child(3){grid-column:1/-1}.sv td:nth-child(4){grid-column:1/-1}
+.sv td:nth-child(5),.sv td:nth-child(6){grid-column:1/-1}
+.sv tr.sell td:first-child{box-shadow:none;padding-left:0}
+.sv tr.sell{box-shadow:inset 3px 0 0 var(--hl);padding-left:10px}
+}
 </style>
 </head>
 <body>
@@ -222,12 +244,21 @@ svg text{font:12px var(--sans);fill:var(--faint)}
     <div class="slides" id="sl" tabindex="0" aria-label="옵션 상품별 미결제"></div>
   </div>
   <div class="g tbl">
+    <div id="svwrap" hidden>
+      <div class="chead" style="margin-bottom:12px"><h2>행사가별 외인 판정</h2><span class="lbl" id="svsub"></span></div>
+      <div class="scroll"><table class="sv"><thead><tr><th>행사가 · 지수</th><th style="text-align:right">미결 증감</th><th style="text-align:right">외인 당일</th><th style="text-align:right">사이클 누적</th><th>판정</th><th>의미</th><th>확신</th></tr></thead><tbody id="svb"></tbody></table></div>
+      <h3 class="sub">외인 옵션 누적 · 만기 사이클</h3>
+      <div class="scroll"><table class="cyc"><thead><tr><th></th><th style="text-align:right" id="cyh1">이번 사이클</th><th style="text-align:right" id="cyh2">직전 사이클</th></tr></thead><tbody id="cyb"></tbody></table></div>
+      <p class="last" id="dlt"></p>
+    </div>
+    <div id="incwrap">
     <div class="chead" style="margin-bottom:12px"><h2>미결이 늘어난 자리</h2></div>
     <div class="scroll">
     <table>
       <thead><tr><th>행사가 · 지수</th><th style="text-align:right">미결</th><th style="text-align:right">증감</th><th>외인 포지션</th><th>신규 매도일 때 / 신규 매수일 때</th></tr></thead>
       <tbody id="tb"></tbody>
     </table>
+    </div>
     </div>
     <div id="oread"></div>
     <h3 class="sub">외국인 옵션 포지션 성격</h3>
@@ -314,6 +345,16 @@ function analysis(){
   $("anasub").textContent=A.book?`${A.book.start.slice(4,6)}/${A.book.start.slice(6)}부터 누적 · 추정 포함`:"";
   const ord=t=>t==="펀드매니저 판단"?0:t==="시나리오"?1:2;
   $("paras").innerHTML=[...A.paragraphs].sort((a,b)=>ord(a.title)-ord(b.title)).map(p=>{const k=p.title==="펀드매니저 판단",sc=p.title==="시나리오";return `<article class="${k?"lead wide":sc?"wide":""}"><h4>${esc(p.title)}</h4><p>${esc(p.text)}</p></article>`}).join("");
+  if(A.strikes){
+    $("svwrap").hidden=false;$("incwrap").hidden=true;
+    const cy=A.cycle;$("svsub").textContent=cy?`${cy.start.slice(4,6)}/${cy.start.slice(6)}~ 월물 · 추정`:"";
+    const all=[...A.strikes,...(A.weekly_strikes||[]).map(x=>Object.assign({},x,{wk:true}))];
+    $("svb").innerHTML=all.map(x=>`<tr class="${/신규 매도/.test(x.act)?"sell":""}"><td>${x.side==="call"?"콜":"풋"} ${x.strike} · ${f(x.kospi)}${x.wk?` <span class="wk">위클리</span>`:""}</td><td class="n">${sg(x.chg)}</td><td class="n">${sg(x.x)}</td><td class="n">${x.wk?"—":sg(x.cum)}</td><td class="act">${esc(x.act)}</td><td>${esc(x.mean)}</td><td>${esc(x.conf)}</td></tr>`).join("");
+    if(cy){$("cyh1").textContent=`이번 ${cy.start.slice(4,6)}/${cy.start.slice(6)}~`;$("cyh2").textContent=`직전 ~${cy.prev_end.slice(4,6)}/${cy.prev_end.slice(6)} 만기`;
+      const c=(o)=>`${sg(o.q)}계약 · ${sg(o.a)}억`;
+      $("cyb").innerHTML=`<tr><td>외인 콜</td><td class="n">${c(cy.now.call)}</td><td class="n">${c(cy.prev.call)}</td></tr><tr><td>외인 풋</td><td class="n">${c(cy.now.put)}</td><td class="n">${c(cy.prev.put)}</td></tr>`;}
+    if(A.delta)$("dlt").textContent=`외인 델타 · 옵션 ${sg(A.delta.options)} + 선물 ${sg(A.delta.futures)} = ${sg(A.delta.total)}계약`;
+  }
   const O=A.options;if(!O)return;
   const row=(nm,o)=>`<tr><td>${nm}</td><td class="n">${sg(o.q)}계약</td><td class="n">${o.a==null?"—":sg(o.a)+"억"}</td><td class="n">${o.prem!=null?o.prem.toFixed(1)+"p":"—"}</td><td>${esc(o.kind)}</td><td>${(o.strikes||[]).map(r=>`${r.strike} · ${f(r.kospi)}`).join(", ")||"—"}</td></tr>`;
   $("oread").innerHTML=`<h3 class="sub" style="margin-top:22px">외인 옵션 수급 읽기 · 당일</h3><table class="oread"><thead><tr><th>구분</th><th style="text-align:right">순매수</th><th style="text-align:right">프리미엄</th><th style="text-align:right">평균</th><th>해석</th><th>추정 행사가</th></tr></thead><tbody>${row("콜",O.call)}${row("풋",O.put)}</tbody></table><p class="last">5일 합계 · 콜 ${sg(O.call.q5)}계약 ${sg(O.call.a5)}억 · 풋 ${sg(O.put.q5)}계약 ${sg(O.put.a5)}억</p>`;

@@ -87,3 +87,21 @@ def load_verdicts():
 
 def save_verdicts(rows):
     _write("verdicts.csv", VER_COLS, sorted(rows, key=lambda r: r["date"]))
+
+
+ALLOC_COLS = ["date", "product", "side", "strike", "x", "chg", "volume", "price"]
+
+
+def save_alloc(date, rows):
+    """행사가별 외인 추정 순매수(그날 몫). 같은 날짜는 새 값으로 바꾼다."""
+    old = [r for r in _read("opt_foreign.csv") if r["date"] != date]
+    _write("opt_foreign.csv", ALLOC_COLS, old + [dict(r, date=date) for r in rows])
+
+
+def load_alloc(start=None, end=None):
+    out = []
+    for r in _read("opt_foreign.csv"):
+        if (start and r["date"] < start) or (end and r["date"] > end):
+            continue
+        out.append({k: (_f(v) if k in ("strike", "x", "chg", "volume", "price") else v) for k, v in r.items()})
+    return out

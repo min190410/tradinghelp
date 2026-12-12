@@ -50,6 +50,7 @@ def run_sample():
         "hit": None,
     }
     st["rule"] = calc.rule_verdict(fs, products, k200, xs, st["quality"]["Q1"])
+    analysis = None
     pk = report.packet(st)
     if analysis and (pk.get("options") or {}).get("monthly"):
         for side_ in ("call", "put"):
@@ -58,7 +59,11 @@ def run_sample():
                 f"{ao['kind']} (외인 순매수 {ao['q']}계약·프리미엄 {ao['a']}억, 매도 추정 {ao['sold']}, 매수 추정 {ao['bought']})")
     if analysis:
         pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
-                                                         "invalidation", "targets", "book", "options")}
+                                                         "invalidation", "targets", "book", "options", "delta")}
+        pk["analyst"]["strikes"] = [{k_: x[k_] for k_ in ("side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
+                                    for x in (analysis.get("strikes") or []) + (analysis.get("weekly_strikes") or [])]
+        cy_ = analysis.get("cycle") or {}
+        pk["analyst"]["option_cycle"] = {k_: cy_.get(k_) for k_ in ("start", "now", "prev_start", "prev_end", "prev", "daily")}
     ans, errs = ai.check(json.loads(json.dumps(sample.AI_SAMPLE)), pk, "낮음")
     rep = report.build(st, ans, errs or None)
     write_report(rep)
@@ -442,10 +447,63 @@ def run(date_arg=None):
             opt5[side] = {"q": sum(inv[side][d_].get("qty") or 0 for d_ in recent),
                           "a": sum(inv[side][d_].get("amt_eok") or 0 for d_ in recent),
                           "days": [{"d": d_, "q": inv[side][d_].get("qty"), "a": inv[side][d_].get("amt_eok")} for d_ in recent]}
+        # 행사가별 외인 배분: 월물(LS 당일) + 가장 가까운 위클리(LS 당일, 구분 W)
+        alloc_rows = {"call": [], "put": []}
+        for r in board:
+            alloc_rows[r["side"]].append(dict(r, product="monthly"))
+        try:
+            wls = collect.parse_board(collect.fetch_board(ls, "", "W"))
+            for r in wls:
+                if abs(r["strike"] / t["kospi200"] - 1) <= 0.12:
+                    alloc_rows[r["side"]].append(dict(r, product="weekly"))
+        except Exception as e:  # noqa: BLE001
+            notes.append(f"위클리 전광판 조회 실패: {e}")
+        for side in ("call", "put"):
+            cv = inv[side].get(edate, {})
+            analyst.allocate(alloc_rows[side], cv.get("qty"), cv.get("amt_eok"))
+        store.save_alloc(edate, [{"product": r["product"], "side": r["side"], "strike": r["strike"], "x": round(r["x"], 1),
+                                  "chg": r.get("chg"), "volume": r.get("volume"), "price": r.get("price")}
+                                 for side in ("call", "put") for r in alloc_rows[side] if abs(r["x"]) >= 0.5])
+        # 옵션 만기 사이클: 직전 월물 옵션 만기 다음 날부터
+        st_ = calc.second_thursday(today.year, today.month, HOL)
+        if today > st_:
+            ocs = st_ + dt.timedelta(days=1)
+            pm = (today.year, today.month)
+        else:
+            py, pm_ = (today.year - 1, 12) if today.month == 1 else (today.year, today.month - 1)
+            ocs = calc.second_thursday(py, pm_, HOL) + dt.timedelta(days=1)
+        pe = ocs - dt.timedelta(days=1)
+        py2, pm2 = (pe.year - 1, 12) if pe.month == 1 else (pe.year, pe.month - 1)
+        pcs = calc.second_thursday(py2, pm2, HOL) + dt.timedelta(days=1)
+        cum = {}
+        for r in store.load_alloc(calc.ds(ocs), edate):
+            if r["product"] == "monthly":
+                cum[(r["side"], r["strike"])] = cum.get((r["side"], r["strike"]), 0) + (r["x"] or 0)
+        views = []
+        for side in ("call", "put"):
+            mon = [r for r in alloc_rows[side] if r["product"] == "monthly"]
+            views += analyst.strike_views(mon, cum, ratio, t["kospi200"], top=8)
+        views.sort(key=lambda v: -(max(v["chg"], 0) + abs(v["x"])))
+        wk_views = []
+        for side in ("call", "put"):
+            wk = [r for r in alloc_rows[side] if r["product"] == "weekly"]
+            wk_views += analyst.strike_views(wk, {}, ratio, t["kospi200"], top=3)
+        opt_delta = analyst.option_delta(cum, board)
+
+        def flow_sum(a_, b_):
+            return {side: {"q": round(sum(inv[side][d_].get("qty") or 0 for d_ in inv[side] if a_ <= d_ <= b_)),
+                           "a": round(sum(inv[side][d_].get("amt_eok") or 0 for d_ in inv[side] if a_ <= d_ <= b_)),
+                           "days": len([d_ for d_ in inv[side] if a_ <= d_ <= b_])} for side in ("call", "put")}
+        cycle = {"start": calc.ds(ocs), "now": flow_sum(calc.ds(ocs), edate),
+                 "prev_start": calc.ds(pcs), "prev_end": calc.ds(pe), "prev": flow_sum(calc.ds(pcs), calc.ds(pe)),
+                 "daily": [{"d": d_, "cq": inv["call"][d_].get("qty"), "ca": inv["call"][d_].get("amt_eok"),
+                            "pq": (inv["put"].get(d_) or {}).get("qty"), "pa": (inv["put"].get(d_) or {}).get("amt_eok")}
+                           for d_ in sorted(inv["call"]) if calc.ds(pcs) <= d_ <= edate]}
         kd = sorted(x for x in idx["kospi"] if x < edate)
         chg = (t["kospi"] / idx["kospi"][kd[-1]] - 1) * 100 if kd and idx["kospi"][kd[-1]] else None
         mkt = {"kospi": t["kospi"], "k200": t["kospi200"], "ratio": ratio, "chg_pct": chg}
-        analysis = analyst.analyze(fr, opt, mkt, R, sdate, roll_prev, (products.get("monthly") or {}).get("peaks"))
+        ov = {"views": views, "weekly": wk_views, "opt_delta": opt_delta, "fut_pos": fr["pos"], "cycle": cycle}
+        analysis = analyst.analyze(fr, opt, mkt, R, sdate, roll_prev, (products.get("monthly") or {}).get("peaks"), ov)
         cum = 0.0
         long_series = []
         for b in bk:
@@ -469,6 +527,8 @@ def run(date_arg=None):
                                "q5": opt5[side]["q"], "a5": round(opt5[side]["a"]), "days": opt5[side]["days"]}
                         for side in ("call", "put")},
             "series": long_series, "chg_pct": chg and round(chg, 2),
+            "strikes": views, "weekly_strikes": wk_views, "cycle": cycle,
+            "delta": {"options": round(opt_delta), "futures": round(fr["pos"]), "total": round(opt_delta + fr["pos"])},
         })
         rule = {"score": analysis["score"], "label": analysis["label"]}
     except Exception as e:  # noqa: BLE001
@@ -514,7 +574,11 @@ def run(date_arg=None):
                 f"{ao['kind']} (외인 순매수 {ao['q']}계약·프리미엄 {ao['a']}억, 매도 추정 {ao['sold']}, 매수 추정 {ao['bought']})")
     if analysis:
         pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
-                                                         "invalidation", "targets", "book", "options")}
+                                                         "invalidation", "targets", "book", "options", "delta")}
+        pk["analyst"]["strikes"] = [{k_: x[k_] for k_ in ("side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
+                                    for x in (analysis.get("strikes") or []) + (analysis.get("weekly_strikes") or [])]
+        cy_ = analysis.get("cycle") or {}
+        pk["analyst"]["option_cycle"] = {k_: cy_.get(k_) for k_ in ("start", "now", "prev_start", "prev_end", "prev", "daily")}
     pkey = env("AI_API_KEY")
     if pkey and q1 != "검증 실패":
         provider = (env("AI_PROVIDER") or "").lower()
