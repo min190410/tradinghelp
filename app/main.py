@@ -51,6 +51,9 @@ def run_sample():
     }
     st["rule"] = calc.rule_verdict(fs, products, k200, xs, st["quality"]["Q1"])
     pk = report.packet(st)
+    if analysis:
+        pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
+                                                         "invalidation", "targets", "book", "options")}
     ans, errs = ai.check(json.loads(json.dumps(sample.AI_SAMPLE)), pk, "낮음")
     rep = report.build(st, ans, errs or None)
     write_report(rep)
@@ -496,14 +499,23 @@ def run(date_arg=None):
     # AI
     ans, ai_err = None, None
     pk = report.packet(st)
+    if analysis:
+        pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
+                                                         "invalidation", "targets", "book", "options")}
     pkey = env("AI_API_KEY")
     if pkey and q1 != "검증 실패":
-        provider = (env("AI_PROVIDER") or "claude").lower()
+        provider = (env("AI_PROVIDER") or "").lower()
+        # 키 모양으로 회사를 알아낸다: Claude 키는 sk-ant-로 시작, 그 밖의 sk- 키는 OpenAI
+        if pkey.startswith("sk-ant-"):
+            provider = "claude"
+        elif provider in ("", "claude"):
+            provider = "openai"
         model = env("AI_MODEL") or CFG["ai"]["default_model"][provider]
         system = (ROOT / CFG["ai"]["prompt_file"]).read_text(encoding="utf-8")
         for attempt in range(2):
             try:
-                raw = ai.call(provider, pkey, model, system, pk, CFG["ai"]["max_tokens"])
+                raw = ai.call(provider, pkey, model, system, pk,
+                              CFG["ai"]["max_tokens"] * (4 if provider == "openai" else 1))
                 ans, errs = ai.check(raw, pk, quality["confidence_cap"])
                 if ans:
                     break
