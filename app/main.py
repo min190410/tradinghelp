@@ -80,6 +80,34 @@ def summarize(name, res, krx_filter=False):
             print(f"  [{name}] {k}:", json.dumps(v, ensure_ascii=False)[:500])
 
 
+def run_hist():
+    """과거 3개월 외국인 선물·옵션 일별 순매수와 KRX 선물 월물별 미결을 실행 기록에 찍는다."""
+    load_dotenv()
+    ls = LSClient(env("LS_APP_KEY", True), env("LS_APP_SECRET", True), CFG["ls"])
+    today = now_kst().date()
+    frm = calc.ds(today - dt.timedelta(days=100))
+    for kind in ("futures", "call", "put"):
+        try:
+            res = collect.fetch_investor(ls, kind, frm, calc.ds(today))
+            rows = res.get("t1665OutBlock1") or []
+            print(f"[hist {kind}] {res.get('t1665OutBlock')} {len(rows)}행")
+            print("  " + " ".join(f"{r.get('date')}:{r.get('sv_17')}/{r.get('sa_17')}/{r.get('jisu')}" for r in rows))
+        except Exception as e:  # noqa: BLE001
+            print(f"[hist {kind}] 실패 {e}")
+    key = env("KRX_API_KEY")
+    if key:
+        krx = KRXClient(key, CFG["krx"])
+        d = today
+        for _ in range(9):
+            d = calc.prev_trading(d, HOL)
+            try:
+                rows = krx.get("futures", calc.ds(d))
+                k = [r for r in rows if str(r.get("PROD_NM")) == "코스피200 선물" and r.get("MKT_NM") == "정규"]
+                print(f"[krx fut {calc.ds(d)}] " + " | ".join(f"{r['ISU_CD']} {r['ISU_NM']} 종가{r.get('TDD_CLSPRC')} 정산{r.get('SETL_PRC')} 미결{r.get('ACC_OPNINT_QTY')} 거래{r.get('ACC_TRDVOL')}" for r in k))
+            except Exception as e:  # noqa: BLE001
+                print("[krx fut] 실패", e)
+
+
 def run_probe():
     load_dotenv()
     out = DATA / "probe"
@@ -415,6 +443,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", action="store_true")
     ap.add_argument("--probe", action="store_true")
+    ap.add_argument("--hist", action="store_true")
     ap.add_argument("--date", help="YYYYMMDD (다시 돌릴 날짜)")
     a = ap.parse_args()
     try:
@@ -422,6 +451,8 @@ def main():
             run_sample()
         elif a.probe:
             run_probe()
+        elif a.hist:
+            run_hist()
         else:
             run(a.date)
     except SystemExit:
