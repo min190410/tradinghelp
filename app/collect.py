@@ -25,7 +25,8 @@ def parse_investor(resp, inv_cfg):
             continue
         qty = num(row.get(inv_cfg["foreign_qty_field"]))
         amt = num(row.get(inv_cfg["foreign_amt_field"]))
-        out[d] = {"qty": qty, "amt_eok": None if amt is None else amt * inv_cfg["amt_to_eok"], "raw": row}
+        out[d] = {"qty": qty, "amt_eok": None if amt is None else amt * inv_cfg["amt_to_eok"],
+                  "price": num(row.get("jisu")), "raw": row}
     return out
 
 
@@ -97,6 +98,26 @@ def parse_fut_chart(resp):
     return sorted(out, key=lambda x: x["date"])
 
 
+def krx_futures(rows):
+    """KRX 선물 일별 자료에서 코스피200 선물 주간(정규) 행만 종목코드별로 모은다."""
+    out = {}
+    for r in rows or []:
+        if str(r.get("PROD_NM", "")).strip() != "코스피200 선물" or "야간" in str(r.get("ISU_NM", "")):
+            continue
+        if r.get("MKT_NM") and r.get("MKT_NM") != "정규":
+            continue
+        code = str(r.get("ISU_CD", "")).strip()
+        out[code] = {"close": num(r.get("TDD_CLSPRC")) or num(r.get("SETL_PRC")),
+                     "oi": num(r.get("ACC_OPNINT_QTY")), "volume": num(r.get("ACC_TRDVOL")) or 0}
+    return out
+
+
+def fetch_quote(ls, code):
+    """선물 현재가(t2101): 장 마감 후에는 그날 종가·미결제약정."""
+    o = ls.tr("fo_market", "t2101", {"t2101InBlock": {"focode": code}}).get("t2101OutBlock") or {}
+    return {"close": num(o.get("price")), "oi": num(o.get("mgjv")), "volume": num(o.get("volume")) or 0}
+
+
 def fetch_fut_chart(ls, shcode, sdate, edate):
     body = {"t8416InBlock": {"shcode": shcode, "gubun": "2", "qrycnt": 500, "sdate": sdate,
                              "edate": edate, "cts_date": "", "comp_yn": "N"}}
@@ -120,7 +141,7 @@ def parse_board(resp):
     for block in ("t2301OutBlock1", "t2301OutBlock2"):
         for r in resp.get(block, []) or []:
             code = str(r.get("optcode", ""))
-            side = "call" if code.startswith("2") else "put" if code.startswith("3") else (
+            side = "call" if code[:1] in ("2", "B") else "put" if code[:1] in ("3", "C") else (
                 "call" if block.endswith("1") else "put")
             rows.append({"side": side, "strike": num(r.get("actprice")), "kospi": num(r.get("jisuconv")),
                          "oi": num(r.get("mgjv")) or 0, "chg": num(r.get("mgjvupdn")) or 0,
@@ -139,6 +160,9 @@ def krx_option_rows(rows, kcfg):
     out = []
     for r in rows:
         name = str(r.get(f["name"], ""))
+        if "야간" in name:
+            continue
+        name = re.sub(r"\s*\((정규|주간)\)\s*$", "", name).strip()
         prod = str(r.get(f["product"], "")) + " " + name
         if not any(w in prod for w in kcfg["kospi200_option_words"]) or any(w in prod for w in kcfg["mini_words"]):
             continue

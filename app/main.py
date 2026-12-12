@@ -192,17 +192,12 @@ def run(date_arg=None):
     start, expiry = calc.window(today, HOL)
     sdate, edate = calc.ds(start), calc.ds(today)
     near, nxt, near_ym = collect.pick_futures_codes(collect.fetch_futures_master(ls), CFG["ls"]["futures_code_override"])
-    pre = calc.ds(start - dt.timedelta(days=14))
-    near_chart = {r["date"]: r for r in collect.parse_fut_chart(collect.fetch_fut_chart(ls, near, pre, edate))}
-    if edate not in near_chart or not near_chart[edate]["volume"]:
-        print("오늘 근월물 거래가 없어 휴장으로 보고 실행하지 않아요:", edate)
+    idx = {}
+    for name, code in CFG["ls"]["index_upcode"].items():
+        idx[name] = collect.parse_index(collect.fetch_index(ls, code, 120))
+    if edate not in idx["kospi"]:
+        print("오늘 지수 마감 자료가 없어 휴장으로 보고 실행하지 않아요:", edate)
         return
-    next_chart = {}
-    if nxt:
-        try:
-            next_chart = {r["date"]: r for r in collect.parse_fut_chart(collect.fetch_fut_chart(ls, nxt, pre, edate))}
-        except Exception as e:  # noqa: BLE001
-            notes.append(f"차월물 조회 실패: {e}")
     inv = {}
     for kind in ("futures", "call", "put"):
         try:
@@ -211,17 +206,41 @@ def run(date_arg=None):
             inv[kind] = {}
             unconfirmed.append({"futures": "외국인 선물 수급", "call": "외국인 콜 수급", "put": "외국인 풋 수급"}[kind])
             notes.append(f"{kind} 투자자 조회 실패: {e}")
-    idx = {}
-    for name, code in CFG["ls"]["index_upcode"].items():
-        idx[name] = collect.parse_index(collect.fetch_index(ls, code, 120))
+    krx = KRXClient(krx_key, CFG["krx"]) if krx_key else None
+    saved = {r["date"]: r for r in store.load_daily()}
+    near_chart, next_chart = {}, {}
+    for dd in sorted(k for k in idx["kospi"] if sdate <= k <= edate):
+        o = saved.get(dd)
+        if dd != edate and o and o.get("fut_code") == near and o.get("fut_close") and o.get("fut_oi"):
+            near_chart[dd] = {"close": o["fut_close"], "oi": o.get("fut_oi"), "volume": 1}
+            next_chart[dd] = {"oi": o.get("next_oi")}
+            continue
+        got = {}
+        if krx:
+            try:
+                got = collect.krx_futures(krx.get("futures", dd))
+            except Exception as e:  # noqa: BLE001
+                notes.append(f"KRX 선물 {dd} 조회 실패: {e}")
+        if near in got:
+            near_chart[dd] = got[near]
+            next_chart[dd] = got.get(nxt) or {}
+        elif dd == edate:
+            # KRX 확정값은 다음 날 아침에 올라온다. 장 마감 직후에는 외국인 수급 응답에 담긴 선물 종가를 쓰고 미결은 비워 둔다
+            near_chart[dd] = {"close": (inv["futures"].get(dd) or {}).get("price"), "oi": None, "volume": 1}
+            notes.append("오늘 선물 미결제약정은 KRX 확정 전이라 내일 채워짐")
+    if edate not in near_chart or not near_chart[edate].get("close"):
+        raise SystemExit("오늘 근월물 종가를 받지 못했어요.")
 
+    mult = R["multiplier"] / 1e8
     rows = []
     for dd in sorted(k for k in near_chart if sdate <= k <= edate):
         f, c, p = inv["futures"].get(dd, {}), inv["call"].get(dd, {}), inv["put"].get(dd, {})
         rows.append({"date": dd, "kospi": idx["kospi"].get(dd), "kospi200": idx["kospi200"].get(dd),
                      "fut_code": near, "fut_close": near_chart[dd]["close"], "fut_oi": near_chart[dd]["oi"],
                      "next_code": nxt, "next_oi": (next_chart.get(dd) or {}).get("oi"),
-                     "f_fut_qty": f.get("qty"), "f_fut_amt": f.get("amt_eok"),
+                     "f_fut_qty": f.get("qty"),
+                     "f_fut_amt": f.get("amt_eok") if f.get("amt_eok") is not None else (
+                         None if f.get("qty") is None else round(f["qty"] * near_chart[dd]["close"] * mult, 1)),
                      "f_call_qty": c.get("qty"), "f_call_amt": c.get("amt_eok"),
                      "f_put_qty": p.get("qty"), "f_put_amt": p.get("amt_eok"), "status": "정상"})
     if not rows or rows[-1]["date"] != edate:
@@ -273,12 +292,14 @@ def run(date_arg=None):
         unconfirmed.append("월물 옵션")
         notes.append(f"옵션전광판 실패: {e}")
     krx_prev = None
-    if krx_key:
-        krx = KRXClient(krx_key, CFG["krx"])
-        d1 = calc.prev_trading(today, HOL)
-        d2 = calc.prev_trading(d1, HOL)
+    if krx:
+        d1 = today
         try:
             r1 = collect.krx_option_rows(krx.get("options", calc.ds(d1)), CFG["krx"])
+            if not r1:  # 장 마감 직후에는 오늘 자료가 아직 없음 → 전일 확정값
+                d1 = calc.prev_trading(today, HOL)
+                r1 = collect.krx_option_rows(krx.get("options", calc.ds(d1)), CFG["krx"])
+            d2 = calc.prev_trading(d1, HOL)
             r2 = collect.krx_option_rows(krx.get("options", calc.ds(d2)), CFG["krx"])
             krx_prev = (d1, r1, r2)
         except Exception as e:  # noqa: BLE001
@@ -300,7 +321,7 @@ def run(date_arg=None):
                 if wr:
                     store.save_options(calc.ds(d1), key, "KRX", wr)
                     products[key] = calc.options_product(wr, t["kospi200"], ratio, {"call": None, "put": None}, R,
-                                                         basis="KRX 전일 확정")
+                                                         basis="KRX 확정")
                     names[key] += f" ({calc.ds(d1)[4:6]}/{calc.ds(d1)[6:]} 기준)"
         except Exception as e:  # noqa: BLE001
             notes.append(f"{names[key]} 실패: {e}")

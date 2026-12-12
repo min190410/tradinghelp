@@ -11,18 +11,18 @@
       "index": "/indtp/market-data"
     },
     "investor": {
-      "_확인필요": "t1665의 시장 구분(market)·업종코드(upcode)와 외국인 필드 이름",
+      "_확인": "2026-12-12 점검: 4/900 선물(sa는 억 원), 5/700 콜, 6/800 풋, sv_17 외국인",
       "tr": "t1665",
       "targets": {
-        "futures": {"market": "5", "upcode": "900"},
-        "call": {"market": "6", "upcode": "700"},
-        "put": {"market": "7", "upcode": "800"}
+        "futures": {"market": "4", "upcode": "900"},
+        "call": {"market": "5", "upcode": "700"},
+        "put": {"market": "6", "upcode": "800"}
       },
       "gubun2": "1",
       "gubun3": "1",
       "foreign_qty_field": "sv_17",
       "foreign_amt_field": "sa_17",
-      "amt_to_eok": 0.01
+      "amt_to_eok": 1
     },
     "futures_code_override": {"near": "", "next": ""},
     "option_board": {
@@ -40,7 +40,7 @@
     "options": "drv/opt_bydd_trd",
     "index": "idx/kospi_dd_trd",
     "fields": {
-      "_확인필요": "KRX 응답 필드 이름",
+      "_확인": "2026-12-12 점검 완료",
       "name": "ISU_NM",
       "product": "PROD_NM",
       "right": "RGHT_TP_NM",
