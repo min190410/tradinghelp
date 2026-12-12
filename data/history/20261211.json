@@ -391,8 +391,8 @@
    "confidence_cap": null
   },
   "rule_verdict": {
-   "score": 1,
-   "label": "약한 상방"
+   "score": 5.0,
+   "label": "상방 우위"
   },
   "history": {
    "previous": [],
@@ -404,6 +404,6 @@
   }
  },
  "ai": null,
- "ai_error": null,
+ "ai_error": "AI 호출 실패: 401 Client Error: Unauthorized for url: https://api.anthropic.com/v1/messages",
  "prompt_version": "v1"
 }

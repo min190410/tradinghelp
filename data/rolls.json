@@ -1,0 +1,16 @@
+{
+ "20261210": {
+  "start": "20261203",
+  "expiry": "20261210",
+  "near_code": "A016C000",
+  "next_code": "A0173000",
+  "near_oi_start": 161679.0,
+  "near_oi_eve": 66208.0,
+  "next_oi_start": 11201.0,
+  "next_oi_end": 137481.0,
+  "settle_share": 0.40950278020027336,
+  "roll_ratio": 1.3227053241298405,
+  "spread": -7.279999999999996,
+  "final": 827.25
+ }
+}
