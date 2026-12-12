@@ -282,7 +282,7 @@ function drawCum(){
   const L=S[n-1],lx=X(w,n-1,n),ly=Y(L.cum);
   el(svg,"circle",{cx:lx,cy:ly,r:5,fill:css("--hl")});
   el(svg,"line",{x1:lx,x2:lx,y1:ly+7,y2:ly+46,stroke:css("--hl"),"stroke-dasharray":"2 3"});
-  const lt=el(svg,"text",{x:lx,y:ly+62,"text-anchor":"end"});lt.textContent=`${L.d} ${sg(L.cum)}`;lt.style.fill=css("--hl");lt.style.fontSize="13px";lt.style.fontWeight="500";
+  const lt=el(svg,"text",{x:lx<w/3?lx+8:lx,y:ly+62,"text-anchor":lx<w/3?"start":"end"});lt.textContent=`${L.d} ${sg(L.cum)}`;lt.style.fill=css("--hl");lt.style.fontSize="13px";lt.style.fontWeight="500";
   const hl=el(svg,"line",{y1:t,y2:b,stroke:"rgba(255,255,255,.25)","stroke-dasharray":"3 3",opacity:0}),hc=el(svg,"circle",{r:4,fill:css("--rose"),opacity:0});
   const hit=el(svg,"rect",{x:pad.l,y:0,width:Math.max(0,w-pad.l-pad.r),height:h,fill:"transparent"});
   hit.addEventListener("pointermove",e=>{const r=svg.getBoundingClientRect(),i=Math.max(0,Math.min(n-1,Math.round((e.clientX-r.left-pad.l)/((w-pad.l-pad.r)/Math.max(1,n-1)))));hl.setAttribute("x1",X(w,i,n));hl.setAttribute("x2",X(w,i,n));hl.setAttribute("opacity",1);hc.setAttribute("cx",X(w,i,n));hc.setAttribute("cy",Y(S[i].cum));hc.setAttribute("opacity",1);show(e,`${S[i].d}  누적 ${sg(S[i].cum)}억 · 당일 ${sg(S[i].amt)}억`)});
@@ -290,10 +290,10 @@ function drawCum(){
 }
 function drawDay(){
   const svg=$("day"),S=R.futures.series,n=S.length,w=svg.clientWidth,h=narrow()?130:160,t=8,b=h-24;svg.setAttribute("height",h);
-  const m=Math.max(1000,...S.map(s=>Math.abs(s.amt)))*1.1,Y=v=>t+(m-v)/(2*m)*(b-t),bw=Math.max(3,(w-pad.l-pad.r)/n*.55);
-  const step=nice(0,m).step;svg.innerHTML="";
+  const m=Math.max(1000,...S.map(s=>Math.abs(s.amt)))*1.1,Y=v=>t+(m-v)/(2*m)*(b-t),bw=Math.min(28,Math.max(3,(w-pad.l-pad.r)/n*.55));
+  let step=nice(0,m).step;while(step<m*.45)step*=2;svg.innerHTML="";
   [-step,0,step].forEach(v=>{el(svg,"line",{x1:pad.l,x2:w-pad.r,y1:Y(v),y2:Y(v),stroke:v?"rgba(255,255,255,.06)":"rgba(255,255,255,.22)"});el(svg,"text",{x:pad.l-10,y:Y(v)+4,"text-anchor":"end"}).textContent=f(v)});
-  S.forEach((s,i)=>{const y0=Y(0),y1=Y(s.amt),r=el(svg,"rect",{x:X(w,i,n)-bw/2,y:Math.min(y0,y1),width:bw,height:Math.max(1,Math.abs(y1-y0)),fill:css(s.amt>=0?"--rose":"--sky"),opacity:i>=n-3?1:.72});
+  S.forEach((s,i)=>{const y0=Y(0),y1=Y(s.amt),r=el(svg,"rect",{x:Math.max(pad.l+2,X(w,i,n)-bw/2),y:Math.min(y0,y1),width:bw,height:Math.max(1,Math.abs(y1-y0)),fill:css(s.amt>=0?"--rose":"--sky"),opacity:i>=n-3?1:.72});
     r.addEventListener("pointermove",e=>show(e,`${s.d}  ${s.amt>=0?"순매수":"순매도"} ${sg(s.amt)}억`));r.addEventListener("pointerleave",hide)});
   ticks(n,w).forEach(i=>el(svg,"text",{x:X(w,i,n),y:h-4,"text-anchor":i===0?"start":i===n-1?"end":"middle"}).textContent=S[i].d);
 }
