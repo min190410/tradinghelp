@@ -101,6 +101,51 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .seg .off{opacity:.55}
 @media(max-width:980px){.seg{grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}}
 .foot{margin-top:28px;font-size:13px;color:var(--faint);display:flex;flex-wrap:wrap;gap:6px 24px}
+
+.key>span{white-space:nowrap}
+.scroll{overflow-x:auto}
+@media(max-width:600px){
+.wrap{padding:20px 16px 40px}
+.top h1{white-space:normal;word-break:keep-all;font-size:21px;line-height:1.35}
+.meta{justify-content:flex-start}
+.verdict h3{white-space:normal;word-break:keep-all;font-size:20px}
+.chead{flex-direction:column;align-items:flex-start}
+.chead h2{font-size:18px}
+.key{flex-wrap:wrap;gap:6px 14px}
+.side{grid-template-columns:minmax(0,1fr)}
+.kpi .num{font-size:27px}
+.tabs .nav{margin-left:0;width:100%;justify-content:flex-end}
+.row{grid-template-columns:minmax(0,1.15fr) 26px auto 26px minmax(0,1fr);gap:6px;font-size:11px;height:22px}
+.row .k{font-size:12px}
+.row .k span{font-size:10.5px}
+.tbl table,.tbl thead,.tbl tbody,.tbl tr,.tbl td{display:block;width:100%}
+.tbl thead{display:none}
+.tbl tbody tr{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;padding:12px 0;border-bottom:1px solid var(--line)}
+.tbl tbody td{padding:0;border:0;white-space:normal;text-align:left}
+.tbl table:not(.pos) tbody tr{grid-template-columns:auto auto minmax(0,1fr);gap:8px 16px}
+.tbl table:not(.pos) td:nth-child(1){grid-column:1/3;grid-row:1;font-size:15px}
+.tbl table:not(.pos) td:nth-child(4){grid-column:3;grid-row:1;text-align:right}
+.tbl table:not(.pos) td:nth-child(2){grid-column:1;grid-row:2;text-align:left}
+.tbl table:not(.pos) td:nth-child(3){grid-column:2;grid-row:2;text-align:left}
+.tbl table:not(.pos) td:nth-child(2)::before{content:"미결 ";color:var(--faint);font-size:12px}
+.tbl table:not(.pos) td:nth-child(3)::before{content:"증감 ";color:var(--faint);font-size:12px}
+.tbl table:not(.pos) td:nth-child(5){grid-column:1/-1;grid-row:3;font-size:13px}
+.tbl table:not(.pos) td[colspan]{grid-column:1/-1}
+.pos tbody tr{grid-template-columns:44px minmax(0,1fr) minmax(0,1fr) auto}
+.pos tbody td:nth-child(1){grid-column:1/-1;font-size:15px;color:var(--ink)}
+.pos tbody td:nth-child(2)::before,.pos tbody td:nth-child(5)::before{content:"외인 ";color:var(--faint);font-size:12px}
+.pos tbody td:nth-child(3)::before,.pos tbody td:nth-child(6)::before{content:"미결 ";color:var(--faint);font-size:12px}
+.pos tbody td:nth-child(2){grid-column:2;grid-row:2}.pos tbody td:nth-child(3){grid-column:3;grid-row:2}.pos tbody td:nth-child(4){grid-column:4;grid-row:2;text-align:right}
+.pos tbody td:nth-child(5){grid-column:2;grid-row:3}.pos tbody td:nth-child(6){grid-column:3;grid-row:3}.pos tbody td:nth-child(7){grid-column:4;grid-row:3;text-align:right}
+.pos tbody tr::before{content:"콜";grid-column:1;grid-row:2;color:var(--faint);font-size:12px;align-self:center}
+.pos tbody tr::after{content:"풋";grid-column:1;grid-row:3;color:var(--faint);font-size:12px;align-self:center}
+.mx{grid-template-columns:62px minmax(0,1fr) minmax(0,1fr)}
+.mx .mh{font-size:11.5px;word-break:keep-all}
+.mx div{padding:9px 10px;font-size:12.5px}
+.seg{grid-template-columns:minmax(0,1fr)}
+.foot{flex-direction:column}
+}
+@media(max-width:400px){.row{grid-template-columns:minmax(0,1fr) 14px auto 14px minmax(0,1fr);gap:4px;font-size:10.5px}.row .k{font-size:11.5px}.row .k span{font-size:10px}.wrap{padding:18px 12px 36px}}
 </style>
 </head>
 <body>
@@ -188,9 +233,9 @@ const esc=v=>String(v??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 const el=(p,t,a)=>{const n=document.createElementNS(NS,t);for(const k in a)n.setAttribute(k,a[k]);p.appendChild(n);return n};
 const tip=$("tip");
-const show=(e,t)=>{tip.textContent=t;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.top=(e.clientY-40)+"px"};
+const show=(e,t)=>{tip.textContent=t;tip.style.opacity=1;tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-8)+"px";tip.style.left=Math.max(8,parseFloat(tip.style.left))+"px";tip.style.top=Math.max(8,e.clientY-40)+"px"};
 const hide=()=>tip.style.opacity=0;
-const pad={l:58,r:18};
+const pad={l:58,r:18};const narrow=()=>innerWidth<600;
 let R=null;
 
 function head(){
@@ -218,11 +263,11 @@ function verdict(){
 }
 
 const X=(w,i,n)=>pad.l+i*(w-pad.l-pad.r)/Math.max(1,n-1);
-function ticks(n){const t=[0,Math.round(n*.2),Math.round(n*.5),Math.round(n*.85),n-1];return [...new Set(t)].filter(i=>i>=0&&i<n)}
+function ticks(n,w){const span=Math.max(1,(w||900)-pad.l-pad.r),k=Math.max(2,Math.min(5,Math.floor(span/78)+1)),gap=span/Math.max(1,n-1),out=[];for(let j=0;j<k;j++){const i=Math.round(j*(n-1)/Math.max(1,k-1));if(!out.length||(i-out[out.length-1])*gap>=64)out.push(i)}if(out.length>1&&(n-1-out[out.length-2])*gap<64)out.splice(out.length-2,1);if(out[out.length-1]!==n-1)out.push(n-1);return [...new Set(out)]}
 function nice(lo,hi){const span=hi-lo,step=Math.pow(10,Math.floor(Math.log10(span/3)));const s=[1,2,5,10].map(m=>m*step).find(s=>span/s<=5);return {lo:Math.floor(lo/s)*s,hi:Math.ceil(hi/s)*s,step:s}}
 
 function drawCum(){
-  const svg=$("cum"),S=R.futures.series,n=S.length,w=svg.clientWidth,h=400,t=16,b=h-30;
+  const svg=$("cum"),S=R.futures.series,n=S.length,w=svg.clientWidth,h=narrow()?280:400,t=16,b=h-30;svg.setAttribute("height",h);
   const vals=S.map(s=>s.cum),sc=nice(Math.min(0,...vals),Math.max(0,...vals)),Y=v=>t+(sc.hi-v)/(sc.hi-sc.lo)*(b-t);
   svg.innerHTML="";
   const gr=el(el(svg,"defs",{}),"linearGradient",{id:"ga",x1:0,y1:0,x2:0,y2:1});
@@ -231,7 +276,7 @@ function drawCum(){
   const pts=S.map((s,i)=>X(w,i,n).toFixed(1)+","+Y(s.cum).toFixed(1));
   el(svg,"path",{d:`M${X(w,0,n)},${Y(0)} L${pts.join(" L")} L${X(w,n-1,n)},${Y(0)}Z`,fill:"url(#ga)"});
   el(svg,"polyline",{points:pts.join(" "),fill:"none",stroke:css("--rose"),"stroke-width":1.8,"stroke-linejoin":"round"});
-  ticks(n).forEach(i=>el(svg,"text",{x:X(w,i,n),y:h-6,"text-anchor":i===0?"start":i===n-1?"end":"middle"}).textContent=S[i].d);
+  ticks(n,w).forEach(i=>el(svg,"text",{x:X(w,i,n),y:h-6,"text-anchor":i===0?"start":i===n-1?"end":"middle"}).textContent=S[i].d);
   const pi=S.findIndex(s=>s.d===R.futures.peak.d);
   if(pi>=0&&pi<n-1){el(svg,"circle",{cx:X(w,pi,n),cy:Y(S[pi].cum),r:4,fill:css("--rose")});const p=el(svg,"text",{x:X(w,pi,n)-10,y:Y(S[pi].cum)-10,"text-anchor":"end"});p.textContent=`${S[pi].d} 고점 ${sg(S[pi].cum)}`;p.style.fill=css("--mute")}
   const L=S[n-1],lx=X(w,n-1,n),ly=Y(L.cum);
@@ -244,13 +289,13 @@ function drawCum(){
   hit.addEventListener("pointerleave",()=>{hl.setAttribute("opacity",0);hc.setAttribute("opacity",0);hide()});
 }
 function drawDay(){
-  const svg=$("day"),S=R.futures.series,n=S.length,w=svg.clientWidth,h=160,t=8,b=h-24;
+  const svg=$("day"),S=R.futures.series,n=S.length,w=svg.clientWidth,h=narrow()?130:160,t=8,b=h-24;svg.setAttribute("height",h);
   const m=Math.max(1000,...S.map(s=>Math.abs(s.amt)))*1.1,Y=v=>t+(m-v)/(2*m)*(b-t),bw=Math.max(3,(w-pad.l-pad.r)/n*.55);
   const step=nice(0,m).step;svg.innerHTML="";
   [-step,0,step].forEach(v=>{el(svg,"line",{x1:pad.l,x2:w-pad.r,y1:Y(v),y2:Y(v),stroke:v?"rgba(255,255,255,.06)":"rgba(255,255,255,.22)"});el(svg,"text",{x:pad.l-10,y:Y(v)+4,"text-anchor":"end"}).textContent=f(v)});
   S.forEach((s,i)=>{const y0=Y(0),y1=Y(s.amt),r=el(svg,"rect",{x:X(w,i,n)-bw/2,y:Math.min(y0,y1),width:bw,height:Math.max(1,Math.abs(y1-y0)),fill:css(s.amt>=0?"--rose":"--sky"),opacity:i>=n-3?1:.72});
     r.addEventListener("pointermove",e=>show(e,`${s.d}  ${s.amt>=0?"순매수":"순매도"} ${sg(s.amt)}억`));r.addEventListener("pointerleave",hide)});
-  ticks(n).forEach(i=>el(svg,"text",{x:X(w,i,n),y:h-4,"text-anchor":i===0?"start":i===n-1?"end":"middle"}).textContent=S[i].d);
+  ticks(n,w).forEach(i=>el(svg,"text",{x:X(w,i,n),y:h-4,"text-anchor":i===0?"start":i===n-1?"end":"middle"}).textContent=S[i].d);
 }
 function drawLvl(){
   const svg=$("lvl"),w=svg.clientWidth,P=R.levels,vs=P.map(p=>p.v),lo=Math.min(...vs)*0.985,hi=Math.max(...vs)*1.015,x=v=>24+(v-lo)/(hi-lo)*(w-48),cy=72;
@@ -259,11 +304,23 @@ function drawLvl(){
   if(B){el(svg,"rect",B.confirmed?{x:x(B.lo),y:cy-12,width:x(B.hi)-x(B.lo),height:24,fill:"rgba(188,75,255,.14)",stroke:"rgba(188,75,255,.45)"}:{x:x(B.lo),y:cy-12,width:x(B.hi)-x(B.lo),height:24,fill:"rgba(255,255,255,.04)",stroke:"rgba(255,255,255,.18)","stroke-dasharray":"3 4"})}
   $("bandkey").textContent=B?(B.confirmed?"보라 = 벽 사이 구간":"점선 = 벽 미확정 구간"):"";
   el(svg,"line",{x1:24,x2:w-24,y1:cy,y2:cy,stroke:"rgba(255,255,255,.18)"});
-  P.forEach((p,i)=>{const cx=x(p.v),c=css(col[p.kind]),big=p.kind==="now",up=p.up;
-    el(svg,"circle",{cx,cy,r:big?7:5,fill:c});
-    const y1=up?cy-36:cy+30,y2=up?cy-18:cy+48;
-    el(svg,"text",{x:cx,y:up?y1:y2,"text-anchor":"middle"}).textContent=p.name;
-    const b=el(svg,"text",{x:cx,y:up?y2:y1,"text-anchor":"middle"});b.textContent=f(p.v);b.style.fill=c;b.style.font="500 15px var(--sans)";});
+  const est=t=>[...String(t)].reduce((a,ch)=>a+(/[가-힣]/.test(ch)?12.5:7.4),0)+10;
+  const lanes={up:[],dn:[]},placed=[];
+  [...P].map((p,i)=>({p,i,cx:x(p.v)})).sort((a,b)=>a.cx-b.cx).forEach(o=>{
+    const wd=Math.max(est(o.p.name),est(f(o.p.v))),L=Math.max(o.cx-wd/2,4),Rr=Math.min(o.cx+wd/2,w-4);
+    const sides=o.p.up?["up","dn"]:["dn","up"];let pick=null;
+    for(let tier=0;tier<4&&!pick;tier++)for(const sd of sides){const lane=(lanes[sd][tier]=lanes[sd][tier]||[]);if(lane.every(([l,r])=>Rr+6<l||L>r+6)){lane.push([L,Rr]);pick={sd,tier};break}}
+    pick=pick||{sd:sides[0],tier:3};placed.push({...o,...pick,anchor:o.cx-wd/2<4?"start":o.cx+wd/2>w-4?"end":"middle",tx:o.cx-wd/2<4?4:o.cx+wd/2>w-4?w-4:o.cx});
+  });
+  const upT=Math.max(0,...placed.filter(o=>o.sd==="up").map(o=>o.tier+1)),dnT=Math.max(0,...placed.filter(o=>o.sd==="dn").map(o=>o.tier+1));
+  const cy2=14+upT*40,H=cy2+14+dnT*40+6;svg.setAttribute("height",Math.max(H,80));
+  svg.querySelectorAll("rect").forEach(r=>r.setAttribute("y",cy2-12));svg.querySelectorAll("line").forEach(l=>{l.setAttribute("y1",cy2);l.setAttribute("y2",cy2)});
+  placed.forEach(o=>{const p=o.p,c=css(col[p.kind]),big=p.kind==="now",up=o.sd==="up",off=o.tier*40;
+    if(o.tier)el(svg,"line",{x1:o.cx,x2:o.cx,y1:up?cy2-8:cy2+8,y2:up?cy2-12-off:cy2+12+off,stroke:"rgba(255,255,255,.18)"});
+    el(svg,"circle",{cx:o.cx,cy:cy2,r:big?7:5,fill:c});
+    const nameY=up?cy2-34-off:cy2+48+off,valY=up?cy2-16-off:cy2+30+off;
+    const t1=el(svg,"text",{x:o.tx,y:nameY,"text-anchor":o.anchor});t1.textContent=p.name;
+    const t2=el(svg,"text",{x:o.tx,y:valY,"text-anchor":o.anchor});t2.textContent=f(p.v);t2.style.fill=c;t2.style.font="500 15px var(--sans)";});
 }
 function options(){
   const O=R.options,mx=Math.max(1,...O.products.flatMap(p=>(p.rows||[]).filter(Boolean).flatMap(r=>[r[2],r[4]])));
