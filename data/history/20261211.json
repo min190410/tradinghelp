@@ -166,82 +166,41 @@
     }
    },
    "weekly_thu": {
-    "name": "위클리 목 (12/11 기준)",
+    "name": "위클리 목 (12/10 기준)",
     "basis": "KRX 확정",
     "oi_peaks": {
      "near_put": {
       "strike": 755.0,
       "kospi": 4926,
-      "oi": 17.0
+      "oi": 14.0
      },
      "far_put": {
-      "strike": 700.0,
-      "kospi": 4567,
-      "oi": 84.0
+      "strike": 755.0,
+      "kospi": 4926,
+      "oi": 14.0
      },
      "near_call": {
-      "strike": 800.0,
-      "kospi": 5219,
-      "oi": 6.0
+      "strike": 810.0,
+      "kospi": 5285,
+      "oi": 2.0
      },
      "far_call": {
       "strike": 850.0,
       "kospi": 5546,
-      "oi": 28.0
+      "oi": 23.0
      }
     },
     "walls": [],
-    "increases": [
-     {
-      "side": "call",
-      "strike": 840.0,
-      "kospi": 5480,
-      "oi": 12.0,
-      "chg": 8.0,
-      "share_pct": 17
-     },
-     {
-      "side": "call",
-      "strike": 820.0,
-      "kospi": 5350,
-      "oi": 7.0,
-      "chg": 7.0,
-      "share_pct": 15
-     },
-     {
-      "side": "call",
-      "strike": 800.0,
-      "kospi": 5219,
-      "oi": 6.0,
-      "chg": 6.0,
-      "share_pct": 12
-     },
-     {
-      "side": "call",
-      "strike": 850.0,
-      "kospi": 5546,
-      "oi": 28.0,
-      "chg": 5.0,
-      "share_pct": 10
-     },
-     {
-      "side": "put",
-      "strike": 700.0,
-      "kospi": 4567,
-      "oi": 84.0,
-      "chg": 80.0,
-      "share_pct": 50
-     }
-    ],
+    "increases": [],
     "foreign_position": {
      "call": {
       "foreign_qty": null,
-      "oi_chg": 48.0,
+      "oi_chg": 0.0,
       "P1": "미확인"
      },
      "put": {
       "foreign_qty": null,
-      "oi_chg": 159.0,
+      "oi_chg": 0.0,
       "P1": "미확인"
      }
     },
@@ -251,131 +210,129 @@
     }
    },
    "weekly_mon": {
-    "name": "위클리 월 (12/11 기준)",
+    "name": "위클리 월 (12/10 기준)",
     "basis": "KRX 확정",
     "oi_peaks": {
      "near_put": {
       "strike": 750.0,
       "kospi": 4893,
-      "oi": 1153.0
+      "oi": 271.0
      },
      "far_put": {
-      "strike": 720.0,
-      "kospi": 4698,
-      "oi": 1298.0
+      "strike": 700.0,
+      "kospi": 4567,
+      "oi": 340.0
      },
      "near_call": {
-      "strike": 800.0,
-      "kospi": 5219,
-      "oi": 751.0
+      "strike": 810.0,
+      "kospi": 5285,
+      "oi": 36.0
      },
      "far_call": {
       "strike": 830.0,
       "kospi": 5415,
-      "oi": 5093.0
+      "oi": 4391.0
      }
     },
     "walls": [],
     "increases": [
      {
       "side": "call",
-      "strike": 850.0,
-      "kospi": 5546,
-      "oi": 1381.0,
-      "chg": 1005.0,
-      "share_pct": 10
+      "strike": 830.0,
+      "kospi": 5415,
+      "oi": 4391.0,
+      "chg": 4380.0,
+      "share_pct": 40
+     },
+     {
+      "side": "call",
+      "strike": 832.5,
+      "kospi": 5432,
+      "oi": 3363.0,
+      "chg": 3360.0,
+      "share_pct": 30
+     },
+     {
+      "side": "call",
+      "strike": 827.5,
+      "kospi": 5399,
+      "oi": 894.0,
+      "chg": 894.0,
+      "share_pct": 8
      },
      {
       "side": "call",
       "strike": 840.0,
       "kospi": 5480,
-      "oi": 1625.0,
-      "chg": 896.0,
-      "share_pct": 9
-     },
-     {
-      "side": "call",
-      "strike": 800.0,
-      "kospi": 5219,
-      "oi": 751.0,
-      "chg": 746.0,
-      "share_pct": 8
-     },
-     {
-      "side": "call",
-      "strike": 830.0,
-      "kospi": 5415,
-      "oi": 5093.0,
-      "chg": 702.0,
+      "oi": 729.0,
+      "chg": 724.0,
       "share_pct": 7
      },
      {
       "side": "call",
-      "strike": 820.0,
-      "kospi": 5350,
-      "oi": 764.0,
-      "chg": 683.0,
-      "share_pct": 7
-     },
-     {
-      "side": "put",
-      "strike": 720.0,
-      "kospi": 4698,
-      "oi": 1298.0,
-      "chg": 1162.0,
-      "share_pct": 12
+      "strike": 835.0,
+      "kospi": 5448,
+      "oi": 599.0,
+      "chg": 592.0,
+      "share_pct": 5
      },
      {
       "side": "put",
       "strike": 750.0,
       "kospi": 4893,
-      "oi": 1153.0,
-      "chg": 882.0,
-      "share_pct": 9
+      "oi": 271.0,
+      "chg": 256.0,
+      "share_pct": 10
      },
      {
       "side": "put",
-      "strike": 710.0,
-      "kospi": 4632,
-      "oi": 889.0,
-      "chg": 805.0,
+      "strike": 740.0,
+      "kospi": 4828,
+      "oi": 216.0,
+      "chg": 206.0,
       "share_pct": 8
-     },
-     {
-      "side": "put",
-      "strike": 730.0,
-      "kospi": 4763,
-      "oi": 805.0,
-      "chg": 663.0,
-      "share_pct": 7
      },
      {
       "side": "put",
       "strike": 700.0,
       "kospi": 4567,
-      "oi": 995.0,
-      "chg": 655.0,
-      "share_pct": 7
+      "oi": 340.0,
+      "chg": 193.0,
+      "share_pct": 8
+     },
+     {
+      "side": "put",
+      "strike": 720.0,
+      "kospi": 4698,
+      "oi": 136.0,
+      "chg": 130.0,
+      "share_pct": 5
+     },
+     {
+      "side": "put",
+      "strike": 770.0,
+      "kospi": 5024,
+      "oi": 143.0,
+      "chg": 124.0,
+      "share_pct": 5
      }
     ],
     "foreign_position": {
      "call": {
       "foreign_qty": null,
-      "oi_chg": 9772.0,
+      "oi_chg": 11066.0,
       "P1": "미확인"
      },
      "put": {
       "foreign_qty": null,
-      "oi_chg": 9877.0,
+      "oi_chg": 2500.0,
       "P1": "미확인"
      }
     },
     "signals": {
      "O7": [
-      5024,
-      5073,
-      5089,
-      5154
+      5350,
+      5366
      ],
      "O8": null
     }
@@ -385,9 +342,11 @@
    "X1": []
   },
   "quality": {
-   "Q1": "정상",
+   "Q1": "주의",
    "unconfirmed": [],
-   "notes": [],
+   "notes": [
+    "오늘 선물 미결제약정은 KRX 확정 전이라 내일 채워짐"
+   ],
    "confidence_cap": null
   },
   "rule_verdict": {
