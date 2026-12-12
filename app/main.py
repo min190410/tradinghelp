@@ -58,6 +58,28 @@ def run_sample():
 
 
 # ---------------------------------------------------------------- 점검
+def summarize(name, res, krx_filter=False):
+    """실행 기록에서 응답 구조를 볼 수 있게 필드 이름과 앞뒤 몇 줄만 찍는다. 키·토큰은 응답에 없다."""
+    def show(rows, label):
+        rows = rows or []
+        print(f"  [{name}] {label}: {len(rows)}행")
+        for r in rows[:2] + rows[-1:]:
+            print("   ", json.dumps(r, ensure_ascii=False)[:700])
+    if isinstance(res, list):
+        if krx_filter:
+            pick = [r for r in res if "코스피200" in str(r.get("ISU_NM", "")).replace(" ", "")]
+            show(pick[:6] + [r for r in pick if "위클리" in str(r.get("ISU_NM", "")) or "위클리" in str(r.get("PROD_NM", ""))][:3], "코스피200 일부")
+            print("    상품명 종류:", sorted({str(r.get("PROD_NM", "")) for r in res})[:40])
+        else:
+            show(res, "목록")
+        return
+    for k, v in (res or {}).items():
+        if isinstance(v, list):
+            show(v, k)
+        elif isinstance(v, dict):
+            print(f"  [{name}] {k}:", json.dumps(v, ensure_ascii=False)[:500])
+
+
 def run_probe():
     load_dotenv()
     out = DATA / "probe"
@@ -75,19 +97,25 @@ def run_probe():
             res = fn()
             (out / f"{name}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
             print("저장:", name)
+            summarize(name, res)
         except Exception as e:  # noqa: BLE001
             print("실패:", name, e)
     try:
         near, nxt, ym = collect.pick_futures_codes(json.loads((out / "t8432_futures_master.json").read_text(encoding="utf-8")))
         res = collect.fetch_fut_chart(ls, near, calc.ds(start), calc.ds(today))
+        print("근월물", near, "차월물", nxt, ym)
         (out / "t8416_near.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-        oym = option_month(today)
-        for g in ("", "W", "M", "G"):
+        summarize("t8416_near", res)
+    except Exception as e:  # noqa: BLE001
+        print("실패: 선물 일봉", e)
+    oym = option_month(today)
+    for g in ("", "W", "M", "G"):
+        try:
             res = collect.fetch_board(ls, oym, g)
             (out / f"t2301_{oym}_{g or 'blank'}.json").write_text(json.dumps(res, ensure_ascii=False, indent=1), encoding="utf-8")
-        print("저장: t8416, t2301")
-    except Exception as e:  # noqa: BLE001
-        print("실패: 선물 일봉/옵션전광판", e)
+            summarize(f"t2301_{oym}_{g or 'blank'}", res)
+        except Exception as e:  # noqa: BLE001
+            print("실패: t2301", g or "blank", e)
     key = env("KRX_API_KEY")
     if key:
         krx = KRXClient(key, CFG["krx"])
@@ -97,6 +125,7 @@ def run_probe():
                 res = krx.get(k, day)
                 (out / f"krx_{k}_{day}.json").write_text(json.dumps(res[:300], ensure_ascii=False, indent=1), encoding="utf-8")
                 print("저장: krx", k, len(res), "행")
+                summarize(f"krx_{k}", res, krx_filter=True)
             except Exception as e:  # noqa: BLE001
                 print("실패: krx", k, e)
     print("\n끝. data/probe 폴더의 파일을 열어 config.json의 '확인필요' 값을 맞춰 주세요. 이 파일들에는 키가 들어 있지 않아요.")

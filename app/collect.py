@@ -42,10 +42,13 @@ def pick_futures_codes(resp, override=None):
     """'F 2612'처럼 단일 월물만 골라 만기 순으로 근월물·차월물을 고른다."""
     override = override or {}
     rows = []
-    for r in resp.get("t8432OutBlock", []) or []:
-        m = re.fullmatch(r"F\s*(\d{4})", str(r.get("hname", "")).strip())
-        if m:
-            rows.append((m.group(1), r["shcode"]))
+    for key, block in (resp or {}).items():
+        if not (key.endswith("OutBlock") and isinstance(block, list)):
+            continue
+        for r in block:
+            m = re.fullmatch(r"F\s*(\d{4})", str(r.get("hname", "")).strip())
+            if m and r.get("shcode"):
+                rows.append((m.group(1), r["shcode"]))
     rows.sort()
     near = override.get("near") or (rows[0][1] if rows else "")
     nxt = override.get("next") or (rows[1][1] if len(rows) > 1 else "")
@@ -53,8 +56,37 @@ def pick_futures_codes(resp, override=None):
     return near, nxt, near_ym
 
 
+MASTER_TRIES = (("t8432", {"gubun": ""}), ("t9943", {"gubun": ""}), ("t8432", {"gubun": "F"}), ("t9943", {"gubun": "F"}))
+
+
 def fetch_futures_master(ls):
-    return ls.tr("fo_market", "t8432", {"t8432InBlock": {"gubun": ""}})
+    """코스피200 선물 종목 목록. 앱 등록 상태에 따라 막힌 TR이 있어 차례로 시도한다."""
+    errs = []
+    for tr, inblock in MASTER_TRIES:
+        try:
+            res = ls.tr("fo_market", tr, {f"{tr}InBlock": inblock})
+            if pick_futures_codes(res)[0]:
+                return res
+            errs.append(f"{tr}{inblock}: 코스피200 선물 없음")
+        except Exception as e:  # noqa: BLE001
+            errs.append(f"{tr}{inblock}: {e}")
+    raise RuntimeError("선물 종목 목록을 못 받음 / " + " / ".join(errs))
+
+
+def krx_futures_codes(rows, day):
+    """LS 마스터가 막혔을 때 KRX 선물 일별 자료에서 코스피200 선물 종목코드를 고른다."""
+    found = []
+    for r in rows or []:
+        name = str(r.get("ISU_NM", ""))
+        if "코스피200" not in name.replace(" ", "") or any(w in name for w in ("미니", "위클리", "스프레드", "SP")):
+            continue
+        code = str(r.get("ISU_SRT_CD") or r.get("ISU_CD") or "")
+        m = re.search(r"(\d{6})|(\d{4})", name.replace(" ", ""))
+        if code and m:
+            ym = (m.group(1) or ("20" + m.group(2)))[-6:]
+            found.append((ym, code[-8:]))
+    found.sort()
+    return found
 
 
 def parse_fut_chart(resp):
