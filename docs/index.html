@@ -243,6 +243,18 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .ctab .k{grid-column:1;font-size:15px}.ctab .s{grid-column:2;grid-row:1}
 .ctab .v::before{display:block;font-size:11px;color:var(--faint);margin-bottom:2px}
 .ctab .v.l::before{content:"로직"}.ctab .v.a::before{content:"AI"}}
+
+.vtabs button{font:inherit;font-size:12px;background:none;border:1px solid var(--line);color:var(--mute);padding:3px 11px;cursor:pointer;border-radius:999px}
+.vtabs button.on{background:var(--hl);border-color:var(--hl);color:#fff}
+.vslides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;transition:height .25s;align-items:flex-start;-webkit-overflow-scrolling:touch}
+.vslides::-webkit-scrollbar{display:none}
+.vs{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.vcmp{margin-top:6px;font-size:13px}
+.vcmp .vr{display:grid;grid-template-columns:minmax(0,1.5fr) 56px 56px 40px;gap:8px;padding:7px 0;border-top:1px solid var(--line);align-items:baseline}
+.vcmp .vr span:nth-child(n+2){white-space:nowrap}.vcmp .vr span:last-child{text-align:right;color:var(--faint)}
+.vcmp .vh{font-size:11.5px;color:var(--faint);border-top:0;padding-top:0}
+.vcmp .vr small{color:var(--faint);font-size:11px}
+.vcmp .vr.no{box-shadow:inset 3px 0 0 var(--hl);padding-left:8px}.vcmp .vr.no span:last-child{color:var(--hl)}
 </style>
 </head>
 <body>
@@ -277,13 +289,6 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 <section class="g ana" id="ana" hidden>
   <div class="chead"><h2>외인 포지션 분석</h2><span class="lbl" id="anasub"></span></div>
   <div class="paras" id="paras"></div>
-</section>
-
-<section class="g cmp" id="cmp" hidden>
-  <div class="chead"><h2>AI vs 로직</h2><span class="lbl" id="cmpsub"></span></div>
-  <div class="cgrid" id="cgrid"></div>
-  <h3 class="sub">행사가별 판정 비교</h3>
-  <div class="ctab" id="ctab"></div>
 </section>
 
 <section class="g lv">
@@ -384,7 +389,28 @@ function verdict(){
   else if(A){h+=`<span class="tag">외인 분석</span><span class="tag2">점수 ${A.score>0?"+":""}${A.score}</span></div><h3>${esc(A.label)} · 확신도 ${esc(A.confidence)}</h3><p>${esc((A.parts||[]).map(([n,w])=>`${n} ${w>0?"+":""}${w}`).join(" · "))}</p>`;}
   else{h+=`<span class="tag">규칙 판정</span></div><h3>${esc(ruleTxt)}</h3><p>${esc(R.sections.futures||"")}</p>`;}
   h+=`<dl class="lvls">${(v.levels||[]).map(([a,b])=>`<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`;
+  const C=R.compare;
+  if(C&&ai){
+    const L=C.logic,lv=xs=>(xs||[]).map(x=>`${f(x.kospi)} · ${esc(x.why)}`).join("<br>");
+    const dl=[["지지",lv(L.support)],["저항",lv(L.resistance)],["무효화",esc(L.invalidation||"")]].filter(([,b])=>b).map(([a,b])=>`<div><dt>${a}</dt><dd>${b}</dd></div>`).join("");
+    const s1=h.replace(/<div class="vrow">[\s\S]*?<\/div>/,"");
+    const s2=`<h3>${esc(L.label)} · 확신도 ${esc(L.confidence)}</h3><p>${esc((L.parts||[]).map(([n,w])=>`${n} ${w>0?"+":""}${w}`).join(" · "))}</p><dl class="lvls">${dl}</dl>`;
+    const nm={"매수":"매수","매도":"매도","몫 작음":"몫 작음","판단 보류":"보류","—":"—"};
+    const s3=`<h3>행사가 ${C.agree}/${C.total} 일치</h3><div class="vcmp"><div class="vr vh"><span>행사가 · 지수</span><span>로직</span><span>AI</span><span></span></div>${C.strikes.map(r=>`<div class="vr${r.same===false?" no":""}"><span>${r.side==="call"?"콜":"풋"} ${r.strike} · ${f(r.kospi)}${r.weekly?" <small>위클리</small>":""}</span><span>${nm[r.logic]||r.logic}</span><span>${r.ai==null?"—":esc(nm[r.ai]||r.ai)}</span><span>${r.same===true?"같음":r.same===false?"다름":"—"}</span></div>`).join("")}</div>`;
+    h=`<div class="vrow vtabs"><button class="on" data-i="0">AI 판정</button><button data-i="1">로직 판정</button><button data-i="2">행사가 비교</button>${C.same?"":`<span class="diff">판정 다름</span>`}</div><div class="vslides"><div class="vs">${s1}</div><div class="vs">${s2}</div><div class="vs">${s3}</div></div>`;
+  }
   $("verdict").innerHTML=h;
+  const vs=$("verdict").querySelector(".vslides");
+  if(vs){
+    const btns=[...$("verdict").querySelectorAll(".vtabs button")],sl=[...vs.children];
+    const fit=i=>{vs.style.height=sl[i].scrollHeight+"px";btns.forEach((b,j)=>b.classList.toggle("on",j===i))};
+    let lock=0,t;
+    btns.forEach(b=>b.onclick=()=>{const i=+b.dataset.i;lock=Date.now();fit(i);vs.scrollTo({left:i*vs.clientWidth,behavior:"smooth"})});
+    const settle=()=>{if(Date.now()-lock<700)return;fit(Math.round(vs.scrollLeft/vs.clientWidth))};
+    vs.addEventListener("scroll",()=>{clearTimeout(t);t=setTimeout(settle,140)});
+    vs.addEventListener("scrollend",settle);
+    requestAnimationFrame(()=>fit(0));addEventListener("resize",()=>fit(Math.round(vs.scrollLeft/vs.clientWidth)));
+  }
   const F=R.futures;
   if(A&&A.book){const B=A.book;
     $("k1l").textContent="외인 선물 잔고 · 추정";$("k1").textContent=sg(B.pos)+" 계약";
@@ -541,7 +567,7 @@ function segs(){
   if(R.verdict.ai_error)parts.push(R.verdict.ai_error);
   $("foot").innerHTML=parts.map(p=>`<span>${esc(p)}</span>`).join("");
 }
-function render(){head();verdict();analysis();compare();options();segs();const draw=()=>{drawCum();drawDay();drawLvl()};const ro=new ResizeObserver(draw);ro.observe($("cum"));}
+function render(){head();verdict();analysis();options();segs();const draw=()=>{drawCum();drawDay();drawLvl()};const ro=new ResizeObserver(draw);ro.observe($("cum"));}
 fetch("report.json",{cache:"no-store"}).then(r=>r.json()).then(j=>{R=j;render()}).catch(()=>{$("headline").textContent="report.json을 불러오지 못했어요";$("asof").textContent="";});
 }
 </script>
