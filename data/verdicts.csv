@@ -1,2 +1,2 @@
 date,rule_label,rule_score,ai_label,ai_confidence,evidence,prompt_version,kospi,next_pct,rule_hit,ai_hit
-20261211,상방 우위,3.8,약한 상방,보통,Q1|F1|F3|F5|R1|R2|P1|O6|O7|O8|X1|24412 + 526 = 24938|773.6 < 791.9,v1,5064.32,,,
+20261211,상방 우위,3.8,약한 상방,낮음,"Q1|F1|F3|P1|O6|O7|X1|24,412 + 526 = 24,938",v1,5064.32,,,
