@@ -433,7 +433,8 @@ def run(date_arg=None):
             if calc.ds(prev_start) <= dd <= edate:
                 fv = inv["futures"][dd]
                 flow.append({"date": dd, "qty": fv.get("qty"), "amt": fv.get("amt_eok"),
-                             "close": (near_chart.get(dd) or {}).get("close") or fv.get("price")})
+                             "close": (near_chart.get(dd) or {}).get("close") or fv.get("price"),
+                             "k200": idx["kospi200"].get(dd)})
         roll_prev = get_roll(krx, prev_expiry)
         bk = analyst.book(flow, {calc.ds(prev_expiry)}, {calc.ds(prev_expiry): roll_prev} if roll_prev else {})
         fr = analyst.futures_read(bk, flow, ratio, t["kospi"], t["kospi200"], t["fut_close"], sdate, R)

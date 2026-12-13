@@ -59,9 +59,14 @@ def book(rows, expiries, rolls):
       평단에 월물 간 스프레드를 더한다. 롤오버 매매(근월 매도+차월 매수)는 합계 순매수에 0으로 잡혀 따로 보이지 않는다.
     """
     pos, avg, real = 0.0, None, 0.0
+    cum_a, cum_qd = 0.0, 0.0  # 매매금액 기준 평단: 누적 순매수 금액 ÷ (금액을 그날 코스피200 지수로 나눈 계약 환산)
     out, pending_start = [], {}
     for r in rows:
         q, a, c = r.get("qty") or 0, r.get("amt") or 0, r.get("close")
+        kx = r.get("k200")
+        if a and kx:
+            cum_a += a
+            cum_qd += a / (kx * MULT)
         px = (a / (q * MULT)) if q else c
         if c and (px is None or abs(px / c - 1) > 0.03):
             px = c  # 롤오버 주간처럼 월물이 섞인 날은 체결 평균이 틀어지므로 종가로 대신
@@ -95,6 +100,10 @@ def book(rows, expiries, rolls):
                 settled = sgn(pos) * min(abs(settled), abs(pos))
                 if ri.get("final") and avg is not None:
                     real += (ri["final"] - avg) * settled * MULT
+                if pos:
+                    keep = 1 - settled / pos  # 결제로 빠진 비율만큼 누적 금액·환산 계약을 함께 줄여 평단은 유지
+                    cum_a *= keep
+                    cum_qd *= keep
                 pos -= settled
                 if avg is not None:
                     avg += ri.get("spread") or 0.0
@@ -102,7 +111,9 @@ def book(rows, expiries, rolls):
                          "roll_ratio": ri.get("roll_ratio"), "base": base, "final": ri.get("final")}
             else:
                 event = {"settled": None, "carried": pos}
-        out.append({"date": r["date"], "qty": q, "amt": a, "px": px, "close": c, "pos": pos, "avg": avg,
+        avg_amt = (cum_a / (cum_qd * MULT)) if cum_qd and sgn(cum_qd) == sgn(pos) and abs(cum_qd) >= 500 else None
+        out.append({"date": r["date"], "qty": q, "amt": a, "px": px, "close": c, "pos": pos, "avg": avg_amt, "avg_ma": avg,
+                    "cum_a": cum_a, "cum_qd": cum_qd,
                     "action": act, "realized": real, "expiry": event})
     return out
 
@@ -113,9 +124,9 @@ def futures_read(bk, rows, ratio, kospi, k200, fut_close, cycle_start, R):
     avg_bal = sum(b["pos"] for b in bk) / len(bk) if bk else 0
     avg_bal_cyc = sum(b["pos"] for b in cyc) / len(cyc) if cyc else 0
     pos, avg = t["pos"], t["avg"]
-    pnl = (fut_close - avg) * pos * MULT if avg is not None and fut_close else None
-    basis = (fut_close - k200) if fut_close and k200 else 0
-    avg_kospi = (avg - basis) * ratio if avg is not None else None  # 선물 평단을 현물 기준으로 옮겨 코스피로 환산
+    # 평단은 그날 코스피200 지수 기준이라 손익도 오늘 코스피200 지수와 비교
+    pnl = (k200 - avg) * pos * MULT if avg is not None and k200 else None
+    avg_kospi = avg * ratio if avg is not None else None
     last5 = bk[-5:]
     q5 = sum(b["qty"] for b in last5)
     a5 = sum(b["amt"] for b in last5)
@@ -123,7 +134,8 @@ def futures_read(bk, rows, ratio, kospi, k200, fut_close, cycle_start, R):
     raw_cum = sum(b["qty"] for b in bk)
     return {"pos": pos, "avg": avg, "avg_kospi": avg_kospi, "pnl": pnl, "realized": t["realized"],
             "avg_balance": avg_bal, "avg_balance_cycle": avg_bal_cyc, "q5": q5, "a5": a5,
-            "today": t, "expiry": exp, "raw_cum": raw_cum, "gap": (fut_close - avg) if avg is not None else None,
+            "today": t, "expiry": exp, "raw_cum": raw_cum, "gap": (k200 - avg) if avg is not None and k200 else None,
+            "cum_a": t["cum_a"], "cum_qd": t["cum_qd"],
             "series": [{"date": b["date"], "pos": round(b["pos"]), "qty": b["qty"], "avg": b["avg"] and round(b["avg"], 2),
                         "action": b["action"]} for b in bk]}
 
@@ -349,43 +361,50 @@ CONF_W = {"높음": 1.0, "보통": 0.6, "낮음": 0.3}
 def option_score(ov):
     """행사가별 판정(신규 매수·매도 방향 × 확신도 × 외인 몫)을 모아 옵션 쪽 점수와 델타 점수를 만든다."""
     views = (ov or {}).get("views") or []
-    raw = sum(v["score"] * CONF_W.get(v["conf"], 0) * min(abs(v["x"]), 3000) / 1000 for v in views)
-    opt_s = max(-2.0, min(2.0, raw))
+    groups = {}
+    for v in views:
+        w = v["score"] * CONF_W.get(v["conf"], 0) * min(abs(v["x"]), 3000) / 1000
+        if not w:
+            continue
+        g = groups.setdefault(v["act"], {"w": 0.0, "ks": [], "mean": v["mean"]})
+        g["w"] += w
+        g["ks"].append(v)
+    raw = sum(g["w"] for g in groups.values())
+    scale = (max(-2.0, min(2.0, raw)) / raw) if raw else 0
+    parts = []
+    for act, g in sorted(groups.items(), key=lambda kv: -abs(kv[1]["w"])):
+        ks = sorted(g["ks"], key=lambda v: -abs(v["x"]))[:3]
+        mean = "회복 베팅" if act == "풋 신규 매도" and all("회복" in v["mean"] for v in ks) else g["mean"]
+        label = f"{act} {'·'.join(k(v['strike']) for v in ks)} → {mean}"
+        wt = round(g["w"] * scale, 1)
+        if wt:
+            parts.append((label, wt))
     d = (ov or {}).get("opt_delta") or 0
     d_s = sgn(d) if abs(d) >= 1000 else 0
-    return round(opt_s, 1), d_s
+    return round(raw * scale, 1), d_s, parts
 
 
 def verdict(fr, opt, mkt, R, ov=None):
     parts, s = [], 0.0
     pos = fr["pos"]
-    if pos >= 10000:
-        s += 2
-        parts.append(("선물 잔고 롱", +2))
-    elif pos >= 3000:
-        s += 1
-        parts.append(("선물 잔고 롱(작음)", +1))
-    elif pos <= -10000:
-        s -= 2
-        parts.append(("선물 잔고 숏", -2))
-    elif pos <= -3000:
-        s -= 1
-        parts.append(("선물 잔고 숏(작음)", -1))
+    pw = 2 if abs(pos) >= 10000 else 1 if abs(pos) >= 3000 else 0
+    if pw:
+        s += pw * sgn(pos)
+        parts.append((f"선물 {'롱' if pos > 0 else '숏'} 잔고 {sg(pos)} 계약", pw * sgn(pos)))
     tq = fr["today"]["qty"]
     if abs(tq) >= 2000:
         s += sgn(tq)
-        parts.append(("당일 선물 " + ("순매수" if tq > 0 else "순매도"), sgn(tq)))
+        parts.append((f"당일 선물 {'순매수' if tq > 0 else '순매도'} {sg(tq)} 계약", sgn(tq)))
     if abs(fr["q5"]) >= 3000:
         s += 0.5 * sgn(fr["q5"])
-        parts.append(("5일 흐름", 0.5 * sgn(fr["q5"])))
+        parts.append((f"5일 선물 {'순매수' if fr['q5'] > 0 else '순매도'} {sg(fr['q5'])} 계약", 0.5 * sgn(fr["q5"])))
     if ov:
-        os_, ds_ = option_score(ov)
-        if os_:
-            s += os_
-            parts.append(("행사가별 외인 옵션 포지션", os_))
+        os_, ds_, oparts = option_score(ov)
+        s += os_
+        parts += oparts
         if ds_:
             s += ds_
-            parts.append(("외인 옵션 델타 " + ("롱" if ds_ > 0 else "숏"), ds_))
+            parts.append((f"외인 옵션 델타 {sg(ov.get('opt_delta'))} 계약({'롱' if ds_ > 0 else '숏'})", ds_))
         opt_dir_v = sgn(os_ + ds_)
     else:
         for side in ("call", "put"):
@@ -416,7 +435,7 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
     if avg_k:
         rel = "위" if kospi > avg_k else "아래"
         pnl_t = f"평가{'익' if (fr['pnl'] or 0) >= 0 else '손'} 약 {sg(fr['pnl'])}억"
-        p1 = (f"외인 선물 잔고는 추정 {sg(pos)} 계약, 이동평균 평단 {fr['avg']:.1f}(코스피 약 {avg_k:,.0f})예요. "
+        p1 = (f"외인 선물 잔고는 추정 {sg(pos)} 계약, 매매금액 기준 평단 {fr['avg']:.1f}(코스피 약 {avg_k:,.0f})예요. 매일 순매수 금액을 그날 코스피200 지수로 나눠 계약으로 바꾼 뒤, 누적 금액 {sg(fr['cum_a'])}억을 누적 환산 계약 {sg(fr['cum_qd'])} 계약으로 나눈 값이에요. "
               f"지금 코스피 {kospi:,.0f}는 평단보다 {abs(kospi - avg_k):,.0f}p {rel}라 {pnl_t}이에요. ")
     else:
         p1 = f"외인 선물 잔고는 추정 {sg(pos)} 계약이에요. "
@@ -443,7 +462,7 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
               f"차월물 미결은 근월물이 줄어든 만큼의 {rr:.1f}배로 늘었어요" if rr else
               f"{md(roll_prev['expiry'])} 만기 때 근월물 미결의 {ex['share'] * 100:.0f}%가 결제까지 남았어요")
         p2 += (f". 외인도 같은 비율로 움직였다고 보면 {sg(ex['base'])} 계약 중 {sg(ex['settled'])} 계약은 결제로 정리되고 "
-               f"{sg(ex['carried'])} 계약이 다음 월물로 넘어왔어요. 넘어온 물량의 평단은 월물 간 가격 차 {sg(ex['spread'], 1)}p를 반영해 고쳤어요.")
+               f"{sg(ex['carried'])} 계약이 다음 월물로 넘어왔어요. 평단은 지수 기준이라 월물이 바뀌어도 그대로 이어져요.")
         bk_week = [b for b in fr["series"] if roll_prev["start"] <= b["date"] <= roll_prev["expiry"]]
         wq = sum(b["qty"] for b in bk_week)
         if bk_week:
@@ -544,8 +563,8 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
 
     # 4. 종합
     lab = v["label"]
-    why = ", ".join(f"{n}({sg(w, 1)})" for n, w in v["parts"]) or "뚜렷한 신호 없음"
-    p4 = f"종합하면 '{lab}', 확신도 {v['confidence']}이에요. 근거 점수: {why}."
+    why = " / ".join(f"{n} ({sg(w, 1)}점)" for n, w in v["parts"]) or "뚜렷한 신호 없음"
+    p4 = f"종합하면 '{lab}', 확신도 {v['confidence']}이에요." if v["parts"] else f"종합하면 '{lab}'이에요. 뚜렷한 신호는 없어요."
     if pos > 0 and avg_k and kospi < avg_k:
         p4 += (f" 외인 롱이 평단({avg_k:,.0f}) 아래에 물려 있어서, 반등이 나오면 평단 부근에서 본전 매도가 나올 수 있고 "
                f"더 빠지면 손절이 하락을 키울 수 있어요. 방향은 외인이 롱을 유지하느냐에 달렸어요.")

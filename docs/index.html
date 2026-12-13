@@ -255,6 +255,10 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .vcmp .vh{font-size:11.5px;color:var(--faint);border-top:0;padding-top:0}
 .vcmp .vr small{color:var(--faint);font-size:11px}
 .vcmp .vr.no{box-shadow:inset 3px 0 0 var(--hl);padding-left:8px}.vcmp .vr.no span:last-child{color:var(--hl)}
+
+.why{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px}
+.why li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);color:var(--ink)}
+.why li b{font-weight:500;color:var(--mute);white-space:nowrap}
 </style>
 </head>
 <body>
@@ -386,7 +390,7 @@ function verdict(){
   const ruleTxt=rule.score==null?rule.label:`${rule.label} · ${rule.score>0?"+":""}${rule.score}점`;
   let h=`<div class="vrow">`;
   if(ai){h+=`<span class="tag">AI 판정</span><span class="tag2">분석 판정 ${esc(ruleTxt)}</span>${v.same?"":`<span class="diff">판정 다름</span>`}</div><h3>${esc(ai.label)} · 확신도 ${esc(ai.confidence)}</h3><p>${esc(ai.text)}</p>`;}
-  else if(A){h+=`<span class="tag">외인 분석</span><span class="tag2">점수 ${A.score>0?"+":""}${A.score}</span></div><h3>${esc(A.label)} · 확신도 ${esc(A.confidence)}</h3><p>${esc((A.parts||[]).map(([n,w])=>`${n} ${w>0?"+":""}${w}`).join(" · "))}</p>`;}
+  else if(A){h+=`<span class="tag">외인 분석</span></div><h3>${esc(A.label)} · 확신도 ${esc(A.confidence)}</h3><ul class="why">${(A.parts||[]).map(([n,w])=>`<li><span>${esc(n)}</span><b>${w>0?"+":""}${w}</b></li>`).join("")}</ul>`;}
   else{h+=`<span class="tag">규칙 판정</span></div><h3>${esc(ruleTxt)}</h3><p>${esc(R.sections.futures||"")}</p>`;}
   h+=`<dl class="lvls">${(v.levels||[]).map(([a,b])=>`<div><dt>${esc(a)}</dt><dd>${esc(b)}</dd></div>`).join("")}</dl>`;
   const C=R.compare;
@@ -397,7 +401,7 @@ function verdict(){
     const s2=`<h3>${esc(L.label)} · 확신도 ${esc(L.confidence)}</h3><p>${esc((L.parts||[]).map(([n,w])=>`${n} ${w>0?"+":""}${w}`).join(" · "))}</p><dl class="lvls">${dl}</dl>`;
     const nm={"매수":"매수","매도":"매도","몫 작음":"몫 작음","판단 보류":"보류","—":"—"};
     const s3=`<h3>행사가 ${C.agree}/${C.total} 일치</h3><div class="vcmp"><div class="vr vh"><span>행사가 · 지수</span><span>로직</span><span>AI</span><span></span></div>${C.strikes.map(r=>`<div class="vr${r.same===false?" no":""}"><span>${r.side==="call"?"콜":"풋"} ${r.strike} · ${f(r.kospi)}${r.weekly?" <small>위클리</small>":""}</span><span>${nm[r.logic]||r.logic}</span><span>${r.ai==null?"—":esc(nm[r.ai]||r.ai)}</span><span>${r.same===true?"같음":r.same===false?"다름":"—"}</span></div>`).join("")}</div>`;
-    h=`<div class="vrow vtabs"><button class="on" data-i="0">AI 판정</button><button data-i="1">로직 판정</button><button data-i="2">행사가 비교</button>${C.same?"":`<span class="diff">판정 다름</span>`}</div><div class="vslides"><div class="vs">${s1}</div><div class="vs">${s2}</div><div class="vs">${s3}</div></div>`;
+    h=`<div class="vrow vtabs"><button class="on" data-i="0">AI 판정</button><button data-i="1">행사가 비교</button></div><div class="vslides"><div class="vs">${s1}</div><div class="vs">${s3}</div></div>`;
   }
   $("verdict").innerHTML=h;
   const vs=$("verdict").querySelector(".vslides");
@@ -424,7 +428,7 @@ function verdict(){
   if(A&&A.book){const B=A.book;
     $("k1l").textContent="외인 선물 잔고 · 추정";$("k1").textContent=sg(B.pos)+" 계약";
     $("k1s").textContent=`3개월 평잔 ${sg(B.avg_balance)} · 단순 누적 ${sg(B.raw_cum)}`;
-    $("k2l").textContent="평단 · 이동평균";$("k2").textContent=B.avg==null?"—":B.avg.toFixed(1);
+    $("k2l").textContent="평단 · 매매금액 기준";$("k2").textContent=B.avg==null?"—":B.avg.toFixed(1);
     $("k2s").textContent=B.avg==null?"":`코스피 ${f(B.avg_kospi)}${B.pnl!=null?` · 평가${B.pnl>=0?"익":"손"} ${sg(B.pnl)}억`:""}`;
     $("k3l").textContent="당일 외인 선물";$("k3").textContent=sg(B.today.amt)+"억";
     $("k3s").textContent=`${sg(B.today.qty)} 계약 · ${B.today.action} · 5일 ${sg(B.q5)} 계약`;
@@ -454,7 +458,7 @@ function analysis(){
   $("ana").hidden=false;
   $("anasub").textContent=A.book?`${A.book.start.slice(4,6)}/${A.book.start.slice(6)}부터 누적 · 추정 포함`:"";
   const ord=t=>t==="펀드매니저 판단"?0:t==="시나리오"?1:2;
-  $("paras").innerHTML=[...A.paragraphs].sort((a,b)=>ord(a.title)-ord(b.title)).map(p=>{const k=p.title==="펀드매니저 판단",sc=p.title==="시나리오";return `<article class="${k?"lead wide":sc?"wide":""}"><h4>${esc(p.title)}</h4><p>${esc(p.text)}</p></article>`}).join("");
+  $("paras").innerHTML=[...A.paragraphs].sort((a,b)=>ord(a.title)-ord(b.title)).map(p=>{const k=p.title==="펀드매니저 판단",sc=p.title==="시나리오";return `<article class="${k?"lead wide":sc?"wide":""}"><h4>${esc(p.title)}</h4><p>${esc(p.text)}</p>${k&&A.parts&&A.parts.length?`<ul class="why">${A.parts.map(([n,w])=>`<li><span>${esc(n)}</span><b>${w>0?"+":""}${w}점</b></li>`).join("")}</ul>`:""}</article>`}).join("");
   if(A.strikes){
     $("svwrap").hidden=false;$("incwrap").hidden=true;
     const cy=A.cycle;$("svsub").textContent=cy?`${cy.start.slice(4,6)}/${cy.start.slice(6)}~ 월물 · 추정`:"";
