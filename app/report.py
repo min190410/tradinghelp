@@ -70,11 +70,11 @@ def packet(st):
 # ---------- 규칙 문장 (AI가 없거나 검사에서 떨어졌을 때) ----------
 def rule_text(st):
     fs = st["fs"]
-    head = f"외국인 선물 누적 {fs['F1']} {sg(fs['cum_qty'])}계약 · 최근 3일 {fs['F3'].split('·')[0]}"
+    head = f"외국인 선물 누적 {fs['F1']} {sg(fs['cum_qty'])} 계약 · 최근 3일 {fs['F3'].split('·')[0]}"
     avg_txt = "—" if fs["avg"] is None else f"{fs['avg']:.1f}"
     sec = {
-        "futures": f"누적 {sg(fs['cum_qty'])}계약({sg(fs['cum_amt'])}억) {fs['F1']}, 평균단가 {avg_txt} 대비 {fs['F2']}. "
-                   f"최근 3일 {sg(fs['last3_qty'])}계약, 당일 성격 {fs['F5']}.",
+        "futures": f"누적 {sg(fs['cum_qty'])} 계약({sg(fs['cum_amt'])}억) {fs['F1']}, 평균단가 {avg_txt} 대비 {fs['F2']}. "
+                   f"최근 3일 {sg(fs['last3_qty'])} 계약, 당일 성격 {fs['F5']}.",
         "rollover": {"해당 없음": "만기 5거래일 전이 아니라 롤오버는 판정하지 않음.",
                      "미확인": "롤오버 판정에 필요한 월물별 미결이 미확인."}.get(
             st["roll"]["R1"], f"롤오버 {st['roll']['R1']}, 만기 충격 {st['roll']['R2']}."),
@@ -127,6 +127,49 @@ def judge(side, cls, kospi):
     bet = "하락 대비" if side == "put" else "상승 베팅"
     return {"신규 매도": wall, "신규 매수": bet, "환매수": f"{SIDE[side]} 벽 약화", "전매도": f"{bet} 정리"}.get(
         b, f"{wall} / {bet}")
+
+
+def compare_view(A, ai, rule, m):
+    """로직(규칙 분석)과 AI 판단을 나란히 비교할 자료."""
+    if not A:
+        return None
+    k_now = m["kospi"]
+
+    def lv(xs, below):
+        xs = [x for x in xs if (x["kospi"] <= k_now if below else x["kospi"] >= k_now)]
+        return [{"kospi": x["kospi"], "why": x["why"]} for x in xs[:2]]
+    logic = {"label": A["label"], "confidence": A["confidence"], "score": A["score"], "parts": A["parts"],
+             "support": lv(A["support"], True), "resistance": lv(A["resistance"], False), "invalidation": A["invalidation"]}
+    aiv = None
+    if ai:
+        kl = ai.get("key_levels") or {}
+        aiv = {"label": ai["verdict"], "confidence": ai["confidence"], "reason": ai.get("confidence_reason", ""),
+               "support": [{"kospi": x.get("kospi"), "why": x.get("source", "")} for x in (kl.get("support") or [])[:2]],
+               "resistance": [{"kospi": x.get("kospi"), "why": x.get("source", "")} for x in (kl.get("resistance") or [])[:2]],
+               "invalidation": ai.get("invalidation", ""), "why": (ai.get("vs_rule") or {}).get("why", "")}
+    amap = {}
+    for v in (ai or {}).get("strike_views") or []:
+        side = "call" if str(v.get("side", "")).startswith("콜") or v.get("side") == "call" else "put"
+        try:
+            amap[(side, float(v.get("strike")))] = v
+        except (TypeError, ValueError):
+            pass
+    rows, seen = [], set()
+    for x in (A.get("strikes") or []) + (A.get("weekly_strikes") or []):
+        key = (x["side"], float(x["strike"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        lview = "몫 작음" if x["conf"] == "—" else ("매수" if x["act"].endswith("매수") else "매도")
+        a = amap.get(key)
+        aview = (a or {}).get("view") or ("—" if ai else None)
+        same = None if not a or aview == "판단 보류" or lview == "몫 작음" else (aview == lview)
+        rows.append({"side": x["side"], "strike": x["strike"], "kospi": x["kospi"], "weekly": x.get("product") == "weekly",
+                     "logic": lview, "logic_act": x["act"], "logic_mean": x["mean"], "logic_conf": x["conf"], "x": x["x"],
+                     "ai": aview, "ai_mean": (a or {}).get("meaning", ""), "ai_reason": (a or {}).get("reason", ""), "same": same})
+    n = [r for r in rows if r["same"] is not None]
+    return {"logic": logic, "ai": aiv, "same": bool(ai) and ai["verdict"] == A["label"], "strikes": rows,
+            "agree": sum(1 for r in n if r["same"]), "total": len(n)}
 
 
 def build(st, ai_ans, ai_err):
@@ -253,6 +296,7 @@ def build(st, ai_ans, ai_err):
             "same": (not use_ai) or ai_ans["verdict"] == rule["label"],
             "levels": levels,
         },
+        "compare": compare_view(A, ai_ans if use_ai else None, rule, m),
         "levels": uniq, "band": band,
         "options": {
             "products": [{"key": k, "name": st["product_names"].get(k, NAMES[k]),

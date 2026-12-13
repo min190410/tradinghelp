@@ -189,22 +189,22 @@ def side_read(side, q, a, board, k200, ratio, label_days=""):
         if kind == "순매수":
             if side == "call":
                 out["score"] = 1.0
-                out["text"] = (f"외인 콜 {sg(q)}계약 순매수, 평균 {prem:.1f}p를 내고 샀어요. 그 가격대이면서 미결이 늘어난 행사가는 {where} → "
+                out["text"] = (f"외인 콜 {sg(q)} 계약 순매수, 평균 {prem:.1f}p를 내고 샀어요. 그 가격대이면서 미결이 늘어난 행사가는 {where} → "
                                f"이 위로 오른다는 상승 베팅으로 봐요.")
             else:
                 out["score"] = -1.0
-                out["text"] = (f"외인 풋 {sg(q)}계약 순매수, 평균 {prem:.1f}p를 냈어요. 해당 가격대는 {where} → "
+                out["text"] = (f"외인 풋 {sg(q)} 계약 순매수, 평균 {prem:.1f}p를 냈어요. 해당 가격대는 {where} → "
                                f"하락 대비(헤지) 성격이에요.")
         else:
             if side == "put":
                 out["score"] = 1.0
                 out["walls"] = ms
-                out["text"] = (f"외인 풋 {sg(q)}계약 순매도로 프리미엄 {abs(a):,.0f}억을 받았어요(평균 {prem:.1f}p). 그 가격대의 미결 증가 자리는 {where} → "
+                out["text"] = (f"외인 풋 {sg(q)} 계약 순매도로 프리미엄 {abs(a):,.0f}억을 받았어요(평균 {prem:.1f}p). 그 가격대의 미결 증가 자리는 {where} → "
                                f"여기 아래로는 안 빠진다는 풋 매도, 즉 지지선을 깔고 있다고 봐요.")
             else:
                 out["score"] = -1.0
                 out["walls"] = ms
-                out["text"] = (f"외인 콜 {sg(q)}계약 순매도로 프리미엄 {abs(a):,.0f}억을 받았어요(평균 {prem:.1f}p). 그 가격대의 미결 증가 자리는 {where} → "
+                out["text"] = (f"외인 콜 {sg(q)} 계약 순매도로 프리미엄 {abs(a):,.0f}억을 받았어요(평균 {prem:.1f}p). 그 가격대의 미결 증가 자리는 {where} → "
                                f"여기 위로는 못 간다는 콜 매도, 즉 저항선이에요.")
     else:
         nearl, far = legs(board, side, k200)
@@ -416,19 +416,19 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
     if avg_k:
         rel = "위" if kospi > avg_k else "아래"
         pnl_t = f"평가{'익' if (fr['pnl'] or 0) >= 0 else '손'} 약 {sg(fr['pnl'])}억"
-        p1 = (f"외인 선물 잔고는 추정 {sg(pos)}계약, 이동평균 평단 {fr['avg']:.1f}(코스피 약 {avg_k:,.0f})예요. "
+        p1 = (f"외인 선물 잔고는 추정 {sg(pos)} 계약, 이동평균 평단 {fr['avg']:.1f}(코스피 약 {avg_k:,.0f})예요. "
               f"지금 코스피 {kospi:,.0f}는 평단보다 {abs(kospi - avg_k):,.0f}p {rel}라 {pnl_t}이에요. ")
     else:
-        p1 = f"외인 선물 잔고는 추정 {sg(pos)}계약이에요. "
+        p1 = f"외인 선물 잔고는 추정 {sg(pos)} 계약이에요. "
     if abs(fr["raw_cum"] - pos) >= 1000:
-        p1 += (f"단순 누적 순매수는 {sg(fr['raw_cum'])}계약이지만, 만기 결제로 사라진 몫과 중간에 방향을 바꾼 구간을 반영하면 "
+        p1 += (f"단순 누적 순매수는 {sg(fr['raw_cum'])} 계약이지만, 만기 결제로 사라진 몫과 중간에 방향을 바꾼 구간을 반영하면 "
                f"실제 들고 있는 물량은 이 정도로 봐요. ")
-    p1 += (f"3개월 평잔(하루 평균 잔고)은 {sg(fr['avg_balance'])}계약이라, 지금 잔고는 평잔의 "
+    p1 += (f"3개월 평잔(하루 평균 잔고)은 {sg(fr['avg_balance'])} 계약이라, 지금 잔고는 평잔의 "
            f"{(pos / fr['avg_balance']) if fr['avg_balance'] else 0:.1f}배예요. ")
     if t["qty"]:
         move = mkt.get("chg_pct")
         mv = f"코스피가 {sg(move, 2)}% 움직인 날" if move is not None else "당일"
-        p1 += f"{mv} 외인은 {sg(t['qty'])}계약({sg(t['amt'])}억)을 거래했고, 잔고로 보면 '{t['action']}' 쪽이에요."
+        p1 += f"{mv} 외인은 {sg(t['qty'])} 계약({sg(t['amt'])}억)을 거래했고, 잔고로 보면 '{t['action']}' 쪽이에요."
         if move is not None and move <= -2 and t["qty"] > 0 and pos > 0:
             p1 += " 급락에 롱을 더 실은 건 저가 매수 의지로 보되, 평단 아래에서의 물타기라 추가 하락 때 손절 물량이 될 수 있어요."
         elif move is not None and move >= 2 and t["qty"] < 0 and pos > 0:
@@ -442,12 +442,12 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
         p2 = (f"{md(roll_prev['expiry'])} 만기 때 시장 전체로 근월물 미결의 {ex['share'] * 100:.0f}%가 결제까지 남았고, "
               f"차월물 미결은 근월물이 줄어든 만큼의 {rr:.1f}배로 늘었어요" if rr else
               f"{md(roll_prev['expiry'])} 만기 때 근월물 미결의 {ex['share'] * 100:.0f}%가 결제까지 남았어요")
-        p2 += (f". 외인도 같은 비율로 움직였다고 보면 {sg(ex['base'])}계약 중 {sg(ex['settled'])}계약은 결제로 정리되고 "
-               f"{sg(ex['carried'])}계약이 다음 월물로 넘어왔어요. 넘어온 물량의 평단은 월물 간 가격 차 {sg(ex['spread'], 1)}p를 반영해 고쳤어요.")
+        p2 += (f". 외인도 같은 비율로 움직였다고 보면 {sg(ex['base'])} 계약 중 {sg(ex['settled'])} 계약은 결제로 정리되고 "
+               f"{sg(ex['carried'])} 계약이 다음 월물로 넘어왔어요. 넘어온 물량의 평단은 월물 간 가격 차 {sg(ex['spread'], 1)}p를 반영해 고쳤어요.")
         bk_week = [b for b in fr["series"] if roll_prev["start"] <= b["date"] <= roll_prev["expiry"]]
         wq = sum(b["qty"] for b in bk_week)
         if bk_week:
-            p2 += (f" 만기 주간({md(roll_prev['start'])}~{md(roll_prev['expiry'])}) 외인 합계 순매수는 {sg(wq)}계약이라 "
+            p2 += (f" 만기 주간({md(roll_prev['start'])}~{md(roll_prev['expiry'])}) 외인 합계 순매수는 {sg(wq)} 계약이라 "
                    + ("청산보다 이월에 무게를 둔 걸로 봐요." if wq >= 0 else "일부는 이월 대신 정리한 걸로 봐요."))
         paras.append({"title": "롤오버 · 만기 정리", "text": p2})
 
@@ -503,9 +503,9 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
     if ov:
         cy = ov["cycle"]
         nw, pv = cy["now"], cy["prev"]
-        ot = (f"이번 옵션 사이클({md(cy['start'])}~) 외인 누적은 콜 {sg(nw['call']['q'])}계약({sg(nw['call']['a'])}억), "
-              f"풋 {sg(nw['put']['q'])}계약({sg(nw['put']['a'])}억)이에요. 직전 사이클({md(cy['prev_start'])}~{md(cy['prev_end'])} 만기 결제)은 "
-              f"콜 {sg(pv['call']['q'])}계약({sg(pv['call']['a'])}억), 풋 {sg(pv['put']['q'])}계약({sg(pv['put']['a'])}억)으로 마감했어요. "
+        ot = (f"이번 옵션 사이클({md(cy['start'])}~) 외인 누적은 콜 {sg(nw['call']['q'])} 계약({sg(nw['call']['a'])}억), "
+              f"풋 {sg(nw['put']['q'])} 계약({sg(nw['put']['a'])}억)이에요. 직전 사이클({md(cy['prev_start'])}~{md(cy['prev_end'])} 만기 결제)은 "
+              f"콜 {sg(pv['call']['q'])} 계약({sg(pv['call']['a'])}억), 풋 {sg(pv['put']['q'])} 계약({sg(pv['put']['a'])}억)으로 마감했어요. "
               f"프리미엄 금액이 마이너스면 외인이 옵션을 팔아 돈을 받은 쪽, 플러스면 돈을 내고 산 쪽이에요.")
         groups = {}
         for x in views:
@@ -517,7 +517,7 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
             xs = groups.get(act)
             if not xs:
                 continue
-            lst = ", ".join(f"{k(x['strike'])}({x['kospi']:,}) {sg(x['x'])}계약·확신 {x['conf']}" for x in xs[:3])
+            lst = ", ".join(f"{k(x['strike'])}({x['kospi']:,}) {sg(x['x'])} 계약·확신 {x['conf']}" for x in xs[:3])
             say.append(f"{act} → {xs[0]['mean']}: {lst}")
         if say:
             ot2 = "행사가별로 보면 " + " / ".join(say) + "."
@@ -528,7 +528,7 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
                     "돌아온다는 공격적 상방 베팅이자 그 아래에 머물면 외인 헤지 매도가 나올 수 있는 자리예요.")
         od, fp = ov["opt_delta"], ov["fut_pos"]
         tot = od + fp
-        ot3 = (f"외인 옵션 포지션을 선물로 환산(델타)하면 {sg(od)}계약, 선물 잔고 {sg(fp)}계약과 합치면 {sg(tot)}계약 "
+        ot3 = (f"외인 옵션 포지션을 선물로 환산(델타)하면 {sg(od)} 계약, 선물 잔고 {sg(fp)} 계약과 합치면 {sg(tot)} 계약 "
                + ("롱 노출이라 지수가 오를 때 이익이 나는 쪽에 서 있어요." if tot > 0 else "숏 노출이라 지수가 내릴 때 이익이 나는 쪽에 서 있어요." if tot < 0 else "중립이에요."))
         paras.append({"title": "옵션 · 만기 사이클 누적", "text": ot})
         paras.append({"title": "옵션 · 행사가별 외인 판정", "text": ot2 + " 행사가별 외인 몫은 외인 콜·풋 순매수의 계약수와 프리미엄을 거래량·가격으로 나눈 추정이에요."})
@@ -567,7 +567,7 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
         scen = (f"1차 지지는 {dn:,}({sup_below[0]['why']}), " if dn else "") + (
             f"되돌림 한계는 {key:,}({res_above[0]['why']})예요." if key else "")
     else:
-        inval = "외인 선물이 한쪽으로 3,000계약 이상 쌓일 때 다시 판단"
+        inval = "외인 선물이 한쪽으로 3,000 계약 이상 쌓일 때 다시 판단"
         scen = ""
     if scen:
         paras.append({"title": "시나리오", "text": scen.strip(", ")})
