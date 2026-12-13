@@ -429,7 +429,7 @@ function analysis(){
     const base={"상승 베팅":1,"저항 벽":1,"하락 베팅·보험":1,"지지 벽":1};
     $("pmap").innerHTML=Q.map(([side,dir,title,mean])=>{
       const xs=all.filter(x=>x.side===side&&x.conf!=="—"&&(dir==="buy"?isBuy(x):isSell(x))).sort((a,b)=>Math.abs(b.x)-Math.abs(a.x));
-      const li=xs.map(x=>`<li><span class="k">${x.strike} · ${f(x.kospi)}${x.wk?"<small>위클리</small>":""}</span><span class="q">${sg(x.x)} 계약</span><span class="c">${esc(x.conf)}</span>${base[x.mean]?"":`<span class="s">${esc(x.act.replace(/^(콜|풋) /,""))} · ${esc(x.mean)}</span>`}</li>`).join("");
+      const li=xs.map(x=>`<li><span class="k">${x.strike} · ${f(x.kospi)}${x.wk?"<small>위클리</small>":""}</span><span class="q">${sg(x.x)} 계약</span><span class="c">${esc(x.conf)}</span>${base[x.mean]?"":`<span class="s">${esc(/신규/.test(x.act)?x.mean.replace("현재가 위 풋 매도 · ","현재가 위 · "):x.act.replace(/^(콜|풋) /,"")+" · "+x.mean)}</span>`}</li>`).join("");
       return `<div class="pq${dir==="sell"?" sell":""}"><h4>${title}</h4><p class="m">${mean}</p>${li?`<ul>${li}</ul>`:`<p class="none">해당 없음</p>`}</div>`}).join("");
     const minor=all.filter(x=>x.conf==="—");
     $("pminor").textContent=minor.length?"외인 몫 작음 · "+minor.map(x=>`${x.side==="call"?"콜":"풋"} ${x.strike}${x.wk?"(위클리)":""}`).join(", "):"";
