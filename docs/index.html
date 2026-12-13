@@ -246,9 +246,9 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 
 .vtabs button{font:inherit;font-size:12px;background:none;border:1px solid var(--line);color:var(--mute);padding:3px 11px;cursor:pointer;border-radius:999px}
 .vtabs button.on{background:var(--hl);border-color:var(--hl);color:#fff}
-.vslides{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;transition:height .25s;align-items:flex-start;-webkit-overflow-scrolling:touch}
+.vslides{display:flex;overflow-x:auto;overflow-y:hidden;overscroll-behavior:contain;touch-action:pan-y;scroll-snap-type:x mandatory;scrollbar-width:none;transition:height .25s;align-items:flex-start;-webkit-overflow-scrolling:touch}
 .vslides::-webkit-scrollbar{display:none}
-.vs{flex:0 0 100%;min-width:0;scroll-snap-align:start}
+.vs{flex:0 0 100%;min-width:0;scroll-snap-align:start;scroll-snap-stop:always;overflow:hidden}
 .vcmp{margin-top:6px;font-size:13px}
 .vcmp .vr{display:grid;grid-template-columns:minmax(0,1.5fr) 56px 56px 40px;gap:8px;padding:7px 0;border-top:1px solid var(--line);align-items:baseline}
 .vcmp .vr span:nth-child(n+2){white-space:nowrap}.vcmp .vr span:last-child{text-align:right;color:var(--faint)}
@@ -409,6 +409,15 @@ function verdict(){
     const settle=()=>{if(Date.now()-lock<700)return;fit(Math.round(vs.scrollLeft/vs.clientWidth))};
     vs.addEventListener("scroll",()=>{clearTimeout(t);t=setTimeout(settle,140)});
     vs.addEventListener("scrollend",settle);
+    // 손가락 방향 고정: 세로로 시작하면 페이지만 내려가고, 가로로 시작하면 카드만 좌우로 넘어간다
+    let sx=0,sy=0,sl0=0,dir=null;
+    vs.addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;sl0=vs.scrollLeft;dir=null},{passive:true});
+    vs.addEventListener("touchmove",e=>{const x=e.touches[0].clientX,dx=Math.abs(x-sx),dy=Math.abs(e.touches[0].clientY-sy);
+      if(!dir&&(dx>6||dy>6))dir=dx>dy?"x":"y";
+      if(dir==="x"){if(e.cancelable)e.preventDefault();vs.style.scrollSnapType="none";vs.scrollLeft=sl0-(x-sx);}},{passive:false});
+    vs.addEventListener("touchend",e=>{if(dir!=="x")return;const dx=e.changedTouches[0].clientX-sx,w=vs.clientWidth,i0=Math.round(sl0/w);
+      let i=dx<-40?i0+1:dx>40?i0-1:i0;i=Math.max(0,Math.min(btns.length-1,i));
+      lock=Date.now();fit(i);vs.scrollTo({left:i*w,behavior:"smooth"});setTimeout(()=>{vs.style.scrollSnapType=""},450);dir=null},{passive:true});
     requestAnimationFrame(()=>fit(0));addEventListener("resize",()=>fit(Math.round(vs.scrollLeft/vs.clientWidth)));
   }
   const F=R.futures;
