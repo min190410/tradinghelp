@@ -1,0 +1,6 @@
+{
+  "name": "tradinghelp-chat",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=18" }
+}

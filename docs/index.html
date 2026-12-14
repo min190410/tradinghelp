@@ -584,5 +584,85 @@ function render(){head();verdict();analysis();options();segs();const draw=()=>{d
 fetch("report.json",{cache:"no-store"}).then(r=>r.json()).then(j=>{R=j;render()}).catch(()=>{$("headline").textContent="report.json을 불러오지 못했어요";$("asof").textContent="";});
 }
 </script>
+<!-- chat:start -->
+<style>
+#cfab{position:fixed;right:22px;bottom:22px;z-index:60;width:56px;height:56px;border-radius:50%;border:1px solid rgba(188,75,255,.55);background:rgba(28,22,40,.72);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#fff;display:none;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 10px 30px rgba(0,0,0,.45),0 0 0 4px rgba(188,75,255,.12)}
+#cfab svg{width:24px;height:24px}
+#cpanel{position:fixed;right:22px;bottom:90px;z-index:61;width:min(400px,calc(100vw - 44px));height:min(580px,calc(100vh - 130px));display:none;flex-direction:column;background:rgba(18,16,24,.86);backdrop-filter:blur(22px);-webkit-backdrop-filter:blur(22px);border:1px solid rgba(255,255,255,.1);box-shadow:0 24px 60px rgba(0,0,0,.55);font-family:Pretendard,sans-serif;color:#fff}
+#cpanel.on{display:flex}
+#cpanel header{display:flex;align-items:center;gap:10px;padding:14px 16px;border-bottom:1px solid rgba(255,255,255,.08)}
+#cpanel header b{font-weight:600;font-size:15px;flex:1}
+#cpanel header button{font:inherit;font-size:12px;background:none;border:1px solid rgba(255,255,255,.16);color:rgba(255,255,255,.7);padding:4px 10px;cursor:pointer}
+#cpanel header button.x{border:0;font-size:20px;line-height:1;padding:0 4px;color:rgba(255,255,255,.6)}
+#clog{flex:1;overflow-y:auto;padding:14px 16px;display:flex;flex-direction:column;gap:10px;overscroll-behavior:contain}
+.cm{max-width:86%;padding:10px 12px;font-size:14px;line-height:1.6;white-space:pre-wrap;word-break:keep-all}
+.cm.u{align-self:flex-end;background:rgba(188,75,255,.22);box-shadow:inset -3px 0 0 #BC4BFF}
+.cm.a{align-self:flex-start;background:rgba(255,255,255,.06)}
+.cm.s{align-self:center;max-width:100%;font-size:12px;color:rgba(255,255,255,.55);background:none;padding:2px 0}
+.cm.a button{display:block;margin-top:8px;font:inherit;font-size:13px;background:#BC4BFF;border:0;color:#fff;padding:6px 12px;cursor:pointer}
+#cform{display:flex;gap:8px;padding:12px;border-top:1px solid rgba(255,255,255,.08)}
+#cin{flex:1;resize:none;height:44px;max-height:120px;font:inherit;font-size:14px;color:#fff;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.12);padding:11px 12px;outline:none}
+#cin:focus{border-color:rgba(188,75,255,.7)}
+#csend{font:inherit;font-size:14px;font-weight:500;background:#BC4BFF;color:#fff;border:0;padding:0 16px;cursor:pointer}
+#csend:disabled{opacity:.45;cursor:default}
+@media(max-width:600px){
+#cfab{right:16px;bottom:16px}
+#cpanel{right:0;left:0;bottom:0;width:100%;height:82vh;height:82dvh;border-left:0;border-right:0;border-bottom:0}
+}
+</style>
+<button id="cfab" aria-label="사이트 수정 대화창"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5"/></svg></button>
+<section id="cpanel" aria-label="사이트 수정">
+  <header><b>사이트 수정</b><button id="cundo">되돌리기</button><button class="x" id="cclose" aria-label="닫기">×</button></header>
+  <div id="clog"></div>
+  <form id="cform"><textarea id="cin" rows="1" placeholder="바꾸고 싶은 걸 말해 주세요"></textarea><button id="csend" type="submit">보내기</button></form>
+</section>
+<script>
+(()=>{
+  const CHAT_API=""; // Vercel 주소를 넣으면 대화창이 켜져요. 예: https://tradinghelp-chat.vercel.app
+  if(!CHAT_API)return;
+  const $c=id=>document.getElementById(id),fab=$c("cfab"),pan=$c("cpanel"),log=$c("clog"),inp=$c("cin"),send=$c("csend");
+  fab.style.display="flex";
+  const hist=[];let busy=false,watch=null;
+  const add=(cls,txt)=>{const d=document.createElement("div");d.className="cm "+cls;d.textContent=txt;log.appendChild(d);log.scrollTop=log.scrollHeight;return d};
+  const open=()=>{pan.classList.add("on");if(!log.children.length)add("a","무엇을 바꿔 드릴까요? 화면 디자인, 문구, 표, 차트, 배치까지 고칠 수 있어요.");setTimeout(()=>inp.focus(),50)};
+  fab.onclick=()=>pan.classList.contains("on")?pan.classList.remove("on"):open();
+  $c("cclose").onclick=()=>pan.classList.remove("on");
+  inp.addEventListener("input",()=>{inp.style.height="44px";inp.style.height=Math.min(120,inp.scrollHeight)+"px"});
+  inp.addEventListener("keydown",e=>{if(e.key==="Enter"&&!e.shiftKey&&!e.isComposing){e.preventDefault();$c("cform").requestSubmit()}});
+  const raw=()=>fetch(location.pathname+"?v="+Date.now(),{cache:"no-store"}).then(r=>r.text());
+  let loaded=null;raw().then(t=>loaded=t).catch(()=>{});
+  const waitDeploy=()=>{
+    let n=0;clearInterval(watch);const base=loaded;
+    const note=add("s","저장했어요 · 사이트에 반영되는 중이에요(보통 1~2분)");
+    watch=setInterval(async()=>{n++;
+      try{const t=await raw();
+        if(base!=null&&t!==base){clearInterval(watch);loaded=t;note.remove();const d=add("a","새 버전이 올라왔어요.");const b=document.createElement("button");b.textContent="새로고침";b.onclick=()=>location.reload();d.appendChild(b);}
+      }catch(e){}
+      if(n>16){clearInterval(watch);note.textContent="반영이 늦어지고 있어요. 잠시 뒤 새로고침해 주세요.";}
+    },10000);
+  };
+  const call=async(path,payload)=>{
+    const r=await fetch(CHAT_API.replace(/\/$/,"")+path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload||{})});
+    return r.json();
+  };
+  $c("cform").onsubmit=async e=>{
+    e.preventDefault();const m=inp.value.trim();if(!m||busy)return;
+    busy=true;send.disabled=true;inp.value="";inp.style.height="44px";
+    add("u",m);const wait=add("s","고치는 중이에요…");
+    try{const j=await call("/api/chat",{message:m,history:hist});wait.remove();
+      add("a",j.reply||"답을 받지 못했어요.");hist.push({role:"user",content:m},{role:"assistant",content:j.reply||""});
+      if(j.changed)waitDeploy();
+    }catch(err){wait.remove();add("a","서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.");}
+    busy=false;send.disabled=false;
+  };
+  $c("cundo").onclick=async()=>{
+    if(busy)return;busy=true;const wait=add("s","바로 앞 버전으로 되돌리는 중이에요…");
+    try{const j=await call("/api/revert");wait.remove();add("a",j.reply||"");if(j.changed)waitDeploy();}
+    catch(err){wait.remove();add("a","서버에 연결하지 못했어요.");}
+    busy=false;
+  };
+})();
+</script>
+<!-- chat:end -->
 </body>
 </html>
