@@ -1,2 +1,3 @@
 date,rule_label,rule_score,ai_label,ai_confidence,evidence,prompt_version,kospi,next_pct,rule_hit,ai_hit
-20261211,상방 우위,3.8,약한 상방,보통,"Q1|F1|F3|F4|F5|P1|O6|O7|O8|X1|24,412 + 526 = 24,938 계약",v1,5064.32,,,
+20261211,상방 우위,3.8,약한 상방,보통,"Q1|F1|F3|F4|F5|P1|O6|O7|O8|X1|24,412 + 526 = 24,938 계약",v1,5064.32,1.321,True,True
+20261215,약한 상방,1.0,약한 상방,낮음,"Q1|F1|F3|F5|P1|O6|O7|O8|X1|24,163 + 547 = 24,710 계약",v1,5010.04,,,
