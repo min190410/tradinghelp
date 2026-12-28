@@ -388,6 +388,10 @@ def run(date_arg=None):
         store.save_options(edate, "monthly", src, mrows)
         products["monthly"] = calc.options_product(mrows, t["kospi200"], ratio, foreign, R, basis="합계 기준")
     except Exception as e:  # noqa: BLE001
+        if past and krx:
+            # 지난 날짜를 KRX 없이 만들면 옵션이 빠진 리포트가 좋은 리포트를 덮어쓴다 → 쓰지 않고 다음 실행으로 미룬다
+            print(f"KRX 옵션 조회 실패({e}) → {edate} 리포트는 다음 실행으로 미뤄요")
+            raise SystemExit(0)
         products["monthly"] = None
         unconfirmed.append("월물 옵션")
         notes.append(f"옵션전광판 실패: {e}")
