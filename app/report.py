@@ -297,6 +297,7 @@ def build(st, ai_ans, ai_err):
             "levels": levels,
         },
         "compare": compare_view(A, ai_ans if use_ai else None, rule, m),
+        "trader": (ai_ans.get("trader") if use_ai else None),
         "levels": uniq, "band": band,
         "options": {
             "products": [{"key": k, "name": st["product_names"].get(k, NAMES[k]),

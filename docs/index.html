@@ -259,6 +259,26 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 .why{list-style:none;margin:6px 0 0;padding:0;font-size:13.5px}
 .why li{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line);color:var(--ink)}
 .why li b{font-weight:500;color:var(--mute);white-space:nowrap}
+
+.trd{margin-top:20px;padding:26px 28px}
+#trdbox .vtabs{margin:14px 0 6px}
+.tcol h3{margin:10px 0 6px;font-size:13px;font-weight:500;color:var(--faint)}
+.tcol p{margin:0 0 12px;font-size:15px;line-height:1.75;color:var(--ink);word-break:keep-all}
+.tcol .view{font-size:17px;box-shadow:inset 3px 0 0 var(--hl);background:rgba(188,75,255,.10);padding:10px 14px}
+.tlv{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:4px 0 12px}
+.tlv div{background:var(--glass2);padding:12px 14px}
+.tlv h4{margin:0 0 6px;font-size:12px;font-weight:400;color:var(--faint)}
+.tlv ul{list-style:none;margin:0;padding:0}
+.tlv li{font-size:13.5px;padding:4px 0;color:var(--ink);word-break:keep-all}
+.tlv li b{font-weight:600;margin-right:8px}
+.ttl{margin-top:20px;padding:28px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 26px;align-items:center}
+.ttl .k{font-size:12px;color:var(--faint);grid-column:1/-1;letter-spacing:.04em}
+.ttl .call{font-size:44px;font-weight:700;line-height:1;padding:10px 18px;color:#fff;background:rgba(188,75,255,.22);box-shadow:inset 4px 0 0 var(--hl);white-space:nowrap}
+.ttl .call.flat{background:rgba(255,255,255,.06);box-shadow:inset 4px 0 0 rgba(255,255,255,.4)}
+.ttl .line{font-size:20px;font-weight:600;color:var(--ink);word-break:keep-all}
+.ttl .sum{font-size:14.5px;line-height:1.7;color:var(--mute);margin-top:6px;word-break:keep-all}
+@media(max-width:600px){.trd{padding:20px 18px}.tlv{grid-template-columns:minmax(0,1fr)}.tcol p{font-size:14.5px}.tcol .view{font-size:16px}
+.ttl{grid-template-columns:minmax(0,1fr);padding:22px 18px}.ttl .call{font-size:36px;justify-self:start}.ttl .line{font-size:18px}}
 </style>
 </head>
 <body>
@@ -293,6 +313,11 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 <section class="g ana" id="ana" hidden>
   <div class="chead"><h2>외인 포지션 분석</h2><span class="lbl" id="anasub"></span></div>
   <div class="paras" id="paras"></div>
+</section>
+
+<section class="g trd" id="trd" hidden>
+  <div class="chead"><h2>AI 트레이더 분석</h2><span class="lbl" id="trdsub"></span></div>
+  <div id="trdbox"></div>
 </section>
 
 <section class="g lv">
@@ -348,6 +373,7 @@ svg text{font:12px var(--sans);fill:var(--faint)}
 
 <section class="seg" id="seg"></section>
 
+<section class="g ttl" id="ttl" hidden></section>
 <footer class="foot" id="foot"></footer>
 </main>
 <div id="tip"></div>
@@ -377,6 +403,9 @@ function fitHead(){
 addEventListener("resize",()=>{if(R)fitHead()});
 function head(){
   const d=R.asof;$("asof").textContent=`${d.slice(0,4)}.${d.slice(4,6)}.${d.slice(6)} 장 마감${R.is_expiry?" · 선물 만기일":""}`;
+  {const k=new Date(Date.now()+9*36e5),mins=k.getUTCHours()*60+k.getUTCMinutes();let e=new Date(Date.UTC(k.getUTCFullYear(),k.getUTCMonth(),k.getUTCDate()));
+   if(mins<17*60)e.setUTCDate(e.getUTCDate()-1);while([0,6].includes(e.getUTCDay()))e.setUTCDate(e.getUTCDate()-1);
+   const ex=e.toISOString().slice(0,10).replace(/-/g,"");if(d<ex){const sp=document.createElement("span");sp.style.color="var(--hl)";sp.textContent=" · 갱신 지연";$("asof").appendChild(sp);}}
   $("headline").textContent=R.headline;
   fitHead();
   $("note").textContent=R.sample?"샘플 · 12/10 이미지에서 옮긴 값이며 선물 일별 값은 차트에서 읽은 근사치":(R.generated_at?`갱신 ${R.generated_at.replace("T"," ").slice(0,16)}`:"");
@@ -385,6 +414,28 @@ function head(){
   $("win").textContent=`${R.futures.window[0]}–${R.futures.window[1]} · 억 원`;
 }
 
+function slider(root){
+  const vs=root.querySelector(".vslides");
+  if(vs){
+    const btns=[...root.querySelectorAll(".vtabs button")],sl=[...vs.children];
+    const fit=i=>{vs.style.height=sl[i].scrollHeight+"px";btns.forEach((b,j)=>b.classList.toggle("on",j===i))};
+    let lock=0,t;
+    btns.forEach(b=>b.onclick=()=>{const i=+b.dataset.i;lock=Date.now();fit(i);vs.scrollTo({left:i*vs.clientWidth,behavior:"smooth"})});
+    const settle=()=>{if(Date.now()-lock<700)return;fit(Math.round(vs.scrollLeft/vs.clientWidth))};
+    vs.addEventListener("scroll",()=>{clearTimeout(t);t=setTimeout(settle,140)});
+    vs.addEventListener("scrollend",settle);
+    // 손가락 방향 고정: 세로로 시작하면 페이지만 내려가고, 가로로 시작하면 카드만 좌우로 넘어간다
+    let sx=0,sy=0,sl0=0,dir=null;
+    vs.addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;sl0=vs.scrollLeft;dir=null},{passive:true});
+    vs.addEventListener("touchmove",e=>{const x=e.touches[0].clientX,dx=Math.abs(x-sx),dy=Math.abs(e.touches[0].clientY-sy);
+      if(!dir&&(dx>6||dy>6))dir=dx>dy?"x":"y";
+      if(dir==="x"){if(e.cancelable)e.preventDefault();vs.style.scrollSnapType="none";vs.scrollLeft=sl0-(x-sx);}},{passive:false});
+    vs.addEventListener("touchend",e=>{if(dir!=="x")return;const dx=e.changedTouches[0].clientX-sx,w=vs.clientWidth,i0=Math.round(sl0/w);
+      let i=dx<-40?i0+1:dx>40?i0-1:i0;i=Math.max(0,Math.min(btns.length-1,i));
+      lock=Date.now();fit(i);vs.scrollTo({left:i*w,behavior:"smooth"});setTimeout(()=>{vs.style.scrollSnapType=""},450);dir=null},{passive:true});
+    requestAnimationFrame(()=>fit(0));addEventListener("resize",()=>fit(Math.round(vs.scrollLeft/vs.clientWidth)));
+  }
+}
 function verdict(){
   const v=R.verdict,ai=v.ai,rule=v.rule,A=R.analysis;
   const ruleTxt=rule.score==null?rule.label:`${rule.label} · ${rule.score>0?"+":""}${rule.score}점`;
@@ -404,26 +455,7 @@ function verdict(){
     h=`<div class="vrow vtabs"><button class="on" data-i="0">AI 판정</button><button data-i="1">행사가 비교</button></div><div class="vslides"><div class="vs">${s1}</div><div class="vs">${s3}</div></div>`;
   }
   $("verdict").innerHTML=h;
-  const vs=$("verdict").querySelector(".vslides");
-  if(vs){
-    const btns=[...$("verdict").querySelectorAll(".vtabs button")],sl=[...vs.children];
-    const fit=i=>{vs.style.height=sl[i].scrollHeight+"px";btns.forEach((b,j)=>b.classList.toggle("on",j===i))};
-    let lock=0,t;
-    btns.forEach(b=>b.onclick=()=>{const i=+b.dataset.i;lock=Date.now();fit(i);vs.scrollTo({left:i*vs.clientWidth,behavior:"smooth"})});
-    const settle=()=>{if(Date.now()-lock<700)return;fit(Math.round(vs.scrollLeft/vs.clientWidth))};
-    vs.addEventListener("scroll",()=>{clearTimeout(t);t=setTimeout(settle,140)});
-    vs.addEventListener("scrollend",settle);
-    // 손가락 방향 고정: 세로로 시작하면 페이지만 내려가고, 가로로 시작하면 카드만 좌우로 넘어간다
-    let sx=0,sy=0,sl0=0,dir=null;
-    vs.addEventListener("touchstart",e=>{sx=e.touches[0].clientX;sy=e.touches[0].clientY;sl0=vs.scrollLeft;dir=null},{passive:true});
-    vs.addEventListener("touchmove",e=>{const x=e.touches[0].clientX,dx=Math.abs(x-sx),dy=Math.abs(e.touches[0].clientY-sy);
-      if(!dir&&(dx>6||dy>6))dir=dx>dy?"x":"y";
-      if(dir==="x"){if(e.cancelable)e.preventDefault();vs.style.scrollSnapType="none";vs.scrollLeft=sl0-(x-sx);}},{passive:false});
-    vs.addEventListener("touchend",e=>{if(dir!=="x")return;const dx=e.changedTouches[0].clientX-sx,w=vs.clientWidth,i0=Math.round(sl0/w);
-      let i=dx<-40?i0+1:dx>40?i0-1:i0;i=Math.max(0,Math.min(btns.length-1,i));
-      lock=Date.now();fit(i);vs.scrollTo({left:i*w,behavior:"smooth"});setTimeout(()=>{vs.style.scrollSnapType=""},450);dir=null},{passive:true});
-    requestAnimationFrame(()=>fit(0));addEventListener("resize",()=>fit(Math.round(vs.scrollLeft/vs.clientWidth)));
-  }
+  slider($("verdict"));
   const F=R.futures;
   if(A&&A.book){const B=A.book;
     $("k1l").textContent="외인 선물 잔고 · 추정";$("k1").textContent=sg(B.pos)+" 계약";
@@ -452,6 +484,17 @@ function compare(){
   const nm={"매수":"외인 매수","매도":"외인 매도","몫 작음":"외인 몫 작음","판단 보류":"판단 보류","—":"—"};
   $("ctab").innerHTML=`<div class="r h"><span>행사가 · 지수</span><span>로직</span><span>AI</span><span style="text-align:right">비교</span></div>`+
     C.strikes.map(r=>`<div class="r${r.same===false?" diff":""}"><span class="k">${r.side==="call"?"콜":"풋"} ${r.strike} · ${f(r.kospi)}${r.weekly?"<small>위클리</small>":""}</span><span class="v l"><b>${nm[r.logic]||r.logic}</b><small>${esc(r.logic==="몫 작음"?"개인·기관 주도":r.logic_mean+" · 확신 "+r.logic_conf)}</small></span><span class="v a"><b>${r.ai==null?"—":esc(nm[r.ai]||r.ai)}</b><small>${esc([r.ai_mean,r.ai_reason].filter(Boolean).join(" · "))}</small></span><span class="s">${r.same===true?"같음":r.same===false?"다름":"—"}</span></div>`).join("");
+}
+function trader(){
+  const T=R.trader;if(!T)return;
+  $("trd").hidden=false;$("trdsub").textContent="GPT · 트레이더 관점";
+  const lv=xs=>(xs||[]).map(x=>`<li><b>${f(x.kospi)}</b>${esc(x.why||"")}</li>`).join("")||"<li>—</li>";
+  const col=(o,nm)=>!o?`<div class="tcol"><p>${nm} 분석이 없어요.</p></div>`:`<div class="tcol"><p class="view">${esc(o.view||"")}</p><h3>외인 포지션</h3><p>${esc(o.positions||"")}</p><div class="tlv"><div><h4>지지</h4><ul>${lv(o.support)}</ul></div><div><h4>저항</h4><ul>${lv(o.resistance)}</ul></div></div><h3>외인 타겟</h3><p>${esc(o.target||"")}</p></div>`;
+  $("trdbox").innerHTML=`<div class="vrow vtabs"><button class="on" data-i="0">월물</button><button data-i="1">위클리</button><button data-i="2">외인 타겟</button></div><div class="vslides"><div class="vs">${col(T.monthly,"월물")}</div><div class="vs">${col(T.weekly,"위클리")}</div><div class="vs"><div class="tcol"><p class="view">${esc(T.foreign_targets||"")}</p></div></div></div>`;
+  slider($("trdbox"));
+  const t=T.tomorrow;if(!t)return;
+  $("ttl").hidden=false;
+  $("ttl").innerHTML=`<span class="k">오늘의 총평 · 다음 거래일</span><span class="call${t.call==="관망"?" flat":""}">${esc(t.call)}</span><div><div class="line">${esc(t.line||"")}</div><div class="sum">${esc(t.summary||"")}</div></div>`;
 }
 function analysis(){
   const A=R.analysis;if(!A)return;
@@ -580,7 +623,7 @@ function segs(){
   if(R.verdict.ai_error)parts.push(R.verdict.ai_error);
   $("foot").innerHTML=parts.map(p=>`<span>${esc(p)}</span>`).join("");
 }
-function render(){head();verdict();analysis();options();segs();const draw=()=>{drawCum();drawDay();drawLvl()};const ro=new ResizeObserver(draw);ro.observe($("cum"));}
+function render(){head();verdict();analysis();trader();options();segs();const draw=()=>{drawCum();drawDay();drawLvl()};const ro=new ResizeObserver(draw);ro.observe($("cum"));}
 fetch("report.json",{cache:"no-store"}).then(r=>r.json()).then(j=>{R=j;render()}).catch(()=>{$("headline").textContent="report.json을 불러오지 못했어요";$("asof").textContent="";});
 }
 </script>

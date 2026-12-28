@@ -61,7 +61,11 @@ def check(ans, packet, cap):
     allowed = set()
     _numbers(packet, allowed)
     used = set()
-    _numbers({k: ans.get(k) for k in ("headline", "confidence_reason", "key_levels", "invalidation", "sections")}, used)
+    _numbers({k: ans.get(k) for k in ("headline", "confidence_reason", "key_levels", "invalidation", "sections", "trader")}, used)
+    tr = ans.get("trader")
+    if tr is not None:
+        if not isinstance(tr, dict) or (tr.get("tomorrow") or {}).get("call") not in ("롱", "숏", "관망"):
+            errs.append("trader.tomorrow.call 값")
     bad = [n for n in used if n > 31 and not any(abs(n - a) <= max(0.06, a * 0.005) for a in allowed)
            and not (1900 < n < 2100) and not (100 <= n <= 1231 and n == int(n) and n % 100 <= 31)]
     if bad:

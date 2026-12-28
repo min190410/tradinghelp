@@ -60,7 +60,7 @@ def run_sample():
     if analysis:
         pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
                                                          "invalidation", "targets", "book", "options", "delta")}
-        pk["analyst"]["strikes"] = [{k_: x[k_] for k_ in ("side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
+        pk["analyst"]["strikes"] = [{k_: x.get(k_) for k_ in ("product", "side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
                                     for x in (analysis.get("strikes") or []) + (analysis.get("weekly_strikes") or [])]
         cy_ = analysis.get("cycle") or {}
         pk["analyst"]["option_cycle"] = {k_: cy_.get(k_) for k_ in ("start", "now", "prev_start", "prev_end", "prev", "daily")}
@@ -596,7 +596,7 @@ def run(date_arg=None):
     if analysis:
         pk["analyst"] = {k_: analysis.get(k_) for k_ in ("label", "confidence", "score", "parts", "support", "resistance",
                                                          "invalidation", "targets", "book", "options", "delta")}
-        pk["analyst"]["strikes"] = [{k_: x[k_] for k_ in ("side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
+        pk["analyst"]["strikes"] = [{k_: x.get(k_) for k_ in ("product", "side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
                                     for x in (analysis.get("strikes") or []) + (analysis.get("weekly_strikes") or [])]
         cy_ = analysis.get("cycle") or {}
         pk["analyst"]["option_cycle"] = {k_: cy_.get(k_) for k_ in ("start", "now", "prev_start", "prev_end", "prev", "daily")}
