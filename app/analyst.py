@@ -354,6 +354,97 @@ def option_delta(cum_rows, board):
     return tot
 
 
+def oi_map(board, cum, ratio, kospi, k200, band=0.13):
+    """월물 행사가별 미결 + 외인 사이클 누적 추정 → 그 미결에서 외인이 산 쪽인지 판 쪽인지."""
+    out = []
+    for r in board:
+        oi = r.get("oi") or 0
+        if oi <= 0 or abs(r["strike"] / k200 - 1) > band:
+            continue
+        fx = cum.get((r["side"], r["strike"]), 0) or 0
+        kv = round(r["strike"] * ratio)
+        share = abs(fx) / oi if oi else 0
+        call = r["side"] == "call"
+        if abs(fx) < 20 or share < 0.05:
+            d, who, mean = "none", "외인 몫 작음", "개인·기관끼리 쌓은 미결이라 외인 방향 신호는 아니에요"
+        elif call and fx > 0:
+            d, who = "up", "외인 매수"
+            mean = f"코스피 {kv:,} 위로 가야 외인이 돈 버는 자리 → 상방 베팅"
+        elif call:
+            d, who = "down", "외인 매도"
+            mean = (f"외인이 지금 지수 아래 콜을 팔았어요 → 위를 막는 쪽" if kv < kospi
+                    else f"코스피 {kv:,} 아래 머물러야 외인이 돈 버는 자리 → 저항(상단 뚜껑)")
+        elif fx < 0:
+            d, who = "up", "외인 매도"
+            mean = (f"지금 지수보다 위 풋을 팔았어요 → {kv:,} 위로 회복한다는 공격적 상방 베팅" if kv > kospi
+                    else f"코스피 {kv:,} 위만 지키면 외인이 돈 버는 자리 → 지지(바닥)")
+        else:
+            d, who = "down", "외인 매수"
+            mean = f"코스피 {kv:,} 아래로 빠져야 외인이 돈 버는 자리 → 하락 베팅·보험"
+        out.append({"side": r["side"], "strike": r["strike"], "kospi": kv, "oi": round(oi), "chg": round(r.get("chg") or 0),
+                    "fx": round(fx), "share": round(share, 2), "dir": d, "who": who, "mean": mean})
+    out.sort(key=lambda x: x["kospi"])
+    return out
+
+
+def oi_reads(m, top=3):
+    """콜·풋 각각 미결이 가장 많이 쌓인 자리를 외인 편과 함께."""
+    out = []
+    for side in ("call", "put"):
+        xs = sorted([x for x in m if x["side"] == side], key=lambda x: -x["oi"])[:top]
+        out += xs
+    return out
+
+
+def brief(fr, m, v, mkt, sup, res):
+    """주식 매니저에게 건네는 네 줄."""
+    kospi = mkt["kospi"]
+    ks = lambda xs: "·".join(f"{k(x['strike'])}({x['kospi']:,})" for x in xs)
+    lines = []
+    pos, avg_k = fr["pos"], fr["avg_kospi"]
+    side = "사서(롱)" if pos > 0 else "팔아서(숏)"
+    if avg_k:
+        gap = kospi - avg_k
+        pl = ("이익" if (gap > 0) == (pos > 0) else "손실")
+        lines.append(["선물", f"외인은 지수 선물 {abs(pos):,.0f} 계약을 {side} 들고 있어요. 평단은 코스피 {avg_k:,.0f}, 지금 {abs(gap):,.0f}p {pl} 구간이에요. "
+                      + ("주식으로 치면 지수를 크게 사 둔 상태예요." if pos > 0 else "주식으로 치면 지수를 크게 공매도해 둔 상태예요.")])
+    sig = [x for x in m if x["dir"] != "none"]
+    cb = sorted([x for x in sig if x["side"] == "call" and x["fx"] > 0], key=lambda x: -x["fx"])[:2]
+    cs = sorted([x for x in sig if x["side"] == "call" and x["fx"] < 0 and x["kospi"] >= kospi], key=lambda x: x["fx"])[:2]
+    ps = sorted([x for x in sig if x["side"] == "put" and x["fx"] < 0], key=lambda x: x["fx"])[:2]
+    pb = sorted([x for x in sig if x["side"] == "put" and x["fx"] > 0], key=lambda x: -x["fx"])[:2]
+    up = []
+    if cb:
+        up.append(f"{ks(cb)} 콜을 샀어요 → 지수가 그 위로 가야 돈 버는 상승 베팅이에요.")
+    if cs:
+        up.append(f"{ks(cs)} 콜은 팔았어요 → 그 위로는 잘 못 간다고 보는 상단 뚜껑이에요.")
+    if up:
+        lines.append(["위쪽", " ".join(up)])
+    dn = []
+    if ps:
+        dn.append(f"{ks(ps)} 풋을 팔았어요 → 그 아래로는 안 빠진다고 보고 받치는 바닥이에요.")
+    if pb:
+        dn.append(f"{ks(pb)} 풋은 샀어요 → 그 아래로 빠질 때를 대비한 하락 보험이에요.")
+    if dn:
+        lines.append(["아래쪽", " ".join(dn)])
+    lab = v["label"]
+    jo = "이에요" if (ord(lab[-1]) - 0xAC00) % 28 else "예요"
+    key_s = sup[0]["kospi"] if sup else None
+    key_r = res[0]["kospi"] if res else None
+    if "상방" in lab:
+        t = f"판정은 {lab}{jo}. " + (f"{key_s:,} 위에서는 지수 매수 관점을 유지하고, " if key_s else "") + \
+            (f"{key_s:,} 아래로 마감하면서 외인이 선물을 팔기 시작하면 비중을 줄일 신호예요." if key_s else "외인이 선물을 팔기 시작하면 비중을 줄일 신호예요.") + \
+            (f" 1차로 열어 둘 자리는 {key_r:,}이에요." if key_r else "")
+    elif "하방" in lab:
+        t = f"판정은 {lab}{jo}. " + (f"{key_r:,} 아래에서는 지수 비중을 가볍게 두고, " if key_r else "") + \
+            (f"{key_r:,} 위로 마감하면서 외인이 선물을 다시 사면 판단을 바꿔요." if key_r else "외인이 선물을 다시 사면 판단을 바꿔요.") + \
+            (f" 1차 지지는 {key_s:,}이에요." if key_s else "")
+    else:
+        t = "판정은 중립이에요. 외인이 한쪽으로 선물을 쌓을 때까지 지수 비중은 그대로 두고 지켜봐요."
+    lines.append(["그래서", t])
+    return lines
+
+
 # ---------------------------------------------------------------- 종합
 CONF_W = {"높음": 1.0, "보통": 0.6, "낮음": 0.3}
 
@@ -435,13 +526,12 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
     if avg_k:
         rel = "위" if kospi > avg_k else "아래"
         pnl_t = f"평가{'익' if (fr['pnl'] or 0) >= 0 else '손'} 약 {sg(fr['pnl'])}억"
-        p1 = (f"외인 선물 잔고는 추정 {sg(pos)} 계약, 매매금액 기준 평단 {fr['avg']:.1f}(코스피 약 {avg_k:,.0f})예요. 매일 순매수 금액을 그날 코스피200 지수로 나눠 계약으로 바꾼 뒤, 누적 금액 {sg(fr['cum_a'])}억을 누적 환산 계약 {sg(fr['cum_qd'])} 계약으로 나눈 값이에요. "
+        p1 = (f"외인 선물 잔고는 추정 {sg(pos)} 계약, 매매금액 기준 평단 {fr['avg']:.1f}(코스피 약 {avg_k:,.0f})예요. "
               f"지금 코스피 {kospi:,.0f}는 평단보다 {abs(kospi - avg_k):,.0f}p {rel}라 {pnl_t}이에요. ")
     else:
         p1 = f"외인 선물 잔고는 추정 {sg(pos)} 계약이에요. "
     if abs(fr["raw_cum"] - pos) >= 1000:
-        p1 += (f"단순 누적 순매수는 {sg(fr['raw_cum'])} 계약이지만, 만기 결제로 사라진 몫과 중간에 방향을 바꾼 구간을 반영하면 "
-               f"실제 들고 있는 물량은 이 정도로 봐요. ")
+        p1 += f"단순 누적은 {sg(fr['raw_cum'])} 계약이지만 만기 결제로 사라진 몫을 빼면 이 정도예요. "
     p1 += (f"3개월 평잔(하루 평균 잔고)은 {sg(fr['avg_balance'])} 계약이라, 지금 잔고는 평잔의 "
            f"{(pos / fr['avg_balance']) if fr['avg_balance'] else 0:.1f}배예요. ")
     if t["qty"]:
@@ -550,7 +640,11 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
         ot3 = (f"외인 옵션 포지션을 선물로 환산(델타)하면 {sg(od)} 계약, 선물 잔고 {sg(fp)} 계약과 합치면 {sg(tot)} 계약 "
                + ("롱 노출이라 지수가 오를 때 이익이 나는 쪽에 서 있어요." if tot > 0 else "숏 노출이라 지수가 내릴 때 이익이 나는 쪽에 서 있어요." if tot < 0 else "중립이에요."))
         paras.append({"title": "옵션 · 만기 사이클 누적", "text": ot})
-        paras.append({"title": "옵션 · 행사가별 외인 판정", "text": ot2 + " 행사가별 외인 몫은 외인 콜·풋 순매수의 계약수와 프리미엄을 거래량·가격으로 나눈 추정이에요."})
+        om = ov.get("oi_map") or []
+        rd = oi_reads(om)
+        if rd:
+            ot2 = " ".join(f"{'콜' if x['side'] == 'call' else '풋'} {k(x['strike'])}({x['kospi']:,}) 미결 {x['oi']:,} 계약 중 외인 {sg(x['fx'])} 계약 → {x['who']}, {x['mean']}." for x in rd)
+        paras.append({"title": "미결 집중 자리 · 외인은 어느 편", "text": "미결은 산 쪽과 판 쪽이 늘 같은 수량이라 많이 쌓였다는 것만으로는 방향을 알 수 없어요. 외인이 산 쪽인지 판 쪽인지가 방향이에요. " + ot2})
         paras.append({"title": "외인 전체 노출 · 델타", "text": ot3})
     else:
         ot = " ".join(o["text"] for o in (opt.get("call"), opt.get("put")) if o)
@@ -602,5 +696,5 @@ def analyze(fr, opt, mkt, R, cycle_start, roll_prev, peaks=None, ov=None):
         head = "외인, 평단 아래 물린 롱을 지키며 반등에 베팅"
     return {
         "headline": head, "label": lab, "confidence": v["confidence"], "score": v["score"], "parts": v["parts"],
-        "paragraphs": paras, "support": support, "resistance": resist, "invalidation": inval, "targets": targets,
+        "paragraphs": paras, "brief": brief(fr, (ov or {}).get("oi_map") or [], v, mkt, sup_below, res_above), "support": support, "resistance": resist, "invalidation": inval, "targets": targets,
     }

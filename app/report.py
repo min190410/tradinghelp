@@ -1,5 +1,7 @@
 """계산 결과(state)로 AI 입력 묶음, 규칙 문장, 화면용 report.json을 만든다."""
 
+import re
+
 NAMES = {"monthly": "월물", "weekly_thu": "위클리 목", "weekly_mon": "위클리 월"}
 SIDE = {"call": "콜", "put": "풋"}
 
@@ -269,14 +271,14 @@ def build(st, ai_ans, ai_err):
     else:
         series = [{"d": md(s["date"]), "amt": round(s["amt"]), "cum": round(s["cum_amt"])} for s in fs["series"]]
     rule = st["rule"]
-    return {
+    rep = {
         "asof": st["date"], "generated_at": st.get("generated_at"), "sample": st.get("sample", False),
         "is_expiry": st["is_expiry"],
         "headline": ((ai_ans.get("headline") if use_ai and len(ai_ans.get("headline") or "") <= 34 else None)
                      or (A and A["headline"]) or head_rule),
         "analysis": A and {k_: A[k_] for k_ in ("label", "confidence", "score", "parts", "paragraphs", "support",
                                                  "resistance", "invalidation", "targets", "book", "roll", "options", "chg_pct",
-                                                 "strikes", "weekly_strikes", "cycle", "delta") if k_ in A},
+                                                 "strikes", "weekly_strikes", "cycle", "delta", "oi_map", "brief") if k_ in A},
         "market": {"kospi": m["kospi"], "kospi200": m["kospi200"], "futures": m["fut_close"], "ratio": m["ratio"]},
         "futures": {
             "window": [series[0]["d"], series[-1]["d"]], "series": series,
@@ -315,3 +317,45 @@ def build(st, ai_ans, ai_err):
         "quality": st["quality"],
         "hit": st.get("hit"),
     }
+    ks = set()
+    for x in ((A or {}).get("oi_map") or []) + ((A or {}).get("strikes") or []) + ((A or {}).get("weekly_strikes") or []):
+        ks.add(float(x["strike"]))
+    for p_ in rep["options"]["products"]:
+        for r in p_["rows"] or []:
+            if r:
+                try:
+                    ks.add(float(str(r[0]).replace(",", "")))
+                except ValueError:
+                    pass
+    if ks:
+        fx = lambda o: with_kospi(o, ks, m["ratio"])
+        rep["trader"] = fx(rep["trader"])
+        if rep["analysis"]:
+            for k_ in ("paragraphs", "parts", "brief", "invalidation"):
+                if k_ in rep["analysis"]:
+                    rep["analysis"][k_] = fx(rep["analysis"][k_])
+        if rep["verdict"]["ai"]:
+            rep["verdict"]["ai"]["text"] = fx(rep["verdict"]["ai"]["text"])
+        rep["sections"] = fx(rep["sections"])
+        if rep.get("compare"):
+            rep["compare"] = fx(rep["compare"])
+    return rep
+
+
+_KRE = re.compile(r"(?<![\d,.+\-−(])(\d{3}(?:\.5)?)(?![\d.,(]|\s*(?:계약|억|p|%|배|점|일|원|만|건))")
+
+
+def with_kospi(o, ks, ratio):
+    """문장 속 행사가(850·900 같은) 뒤에 괄호로 코스피 환산값을 붙인다. 이미 괄호가 있으면 그대로 둔다."""
+    if isinstance(o, str):
+        def rp(mt):
+            v = float(mt.group(1))
+            return f"{mt.group(1)}({round(v * ratio):,})" if v in ks else mt.group(1)
+        return _KRE.sub(rp, o)
+    if isinstance(o, list):
+        return [with_kospi(x, ks, ratio) for x in o]
+    if isinstance(o, tuple):
+        return tuple(with_kospi(x, ks, ratio) for x in o)
+    if isinstance(o, dict):
+        return {k: (v if k in ("call", "side", "label", "kind") else with_kospi(v, ks, ratio)) for k, v in o.items()}
+    return o

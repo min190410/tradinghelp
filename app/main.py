@@ -62,6 +62,8 @@ def run_sample():
                                                          "invalidation", "targets", "book", "options", "delta")}
         pk["analyst"]["strikes"] = [{k_: x.get(k_) for k_ in ("product", "side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
                                     for x in (analysis.get("strikes") or []) + (analysis.get("weekly_strikes") or [])]
+        pk["analyst"]["oi_concentration"] = [{k_: x[k_] for k_ in ("side", "strike", "kospi", "oi", "fx", "share", "who", "mean")}
+                                             for x in analyst.oi_reads(analysis.get("oi_map") or [], 4)]
         cy_ = analysis.get("cycle") or {}
         pk["analyst"]["option_cycle"] = {k_: cy_.get(k_) for k_ in ("start", "now", "prev_start", "prev_end", "prev", "daily")}
     ans, errs = ai.check(json.loads(json.dumps(sample.AI_SAMPLE)), pk, "낮음")
@@ -523,7 +525,8 @@ def run(date_arg=None):
         kd = sorted(x for x in idx["kospi"] if x < edate)
         chg = (t["kospi"] / idx["kospi"][kd[-1]] - 1) * 100 if kd and idx["kospi"][kd[-1]] else None
         mkt = {"kospi": t["kospi"], "k200": t["kospi200"], "ratio": ratio, "chg_pct": chg}
-        ov = {"views": views, "weekly": wk_views, "opt_delta": opt_delta, "fut_pos": fr["pos"], "cycle": cycle}
+        om = analyst.oi_map(board, cum, ratio, t["kospi"], t["kospi200"])
+        ov = {"views": views, "weekly": wk_views, "opt_delta": opt_delta, "fut_pos": fr["pos"], "cycle": cycle, "oi_map": om}
         analysis = analyst.analyze(fr, opt, mkt, R, sdate, roll_prev, (products.get("monthly") or {}).get("peaks"), ov)
         cum = 0.0
         long_series = []
@@ -548,7 +551,7 @@ def run(date_arg=None):
                                "q5": opt5[side]["q"], "a5": round(opt5[side]["a"]), "days": opt5[side]["days"]}
                         for side in ("call", "put")},
             "series": long_series, "chg_pct": chg and round(chg, 2),
-            "strikes": views, "weekly_strikes": wk_views, "cycle": cycle,
+            "strikes": views, "weekly_strikes": wk_views, "cycle": cycle, "oi_map": om,
             "delta": {"options": round(opt_delta), "futures": round(fr["pos"]), "total": round(opt_delta + fr["pos"])},
         })
         rule = {"score": analysis["score"], "label": analysis["label"]}
@@ -598,6 +601,8 @@ def run(date_arg=None):
                                                          "invalidation", "targets", "book", "options", "delta")}
         pk["analyst"]["strikes"] = [{k_: x.get(k_) for k_ in ("product", "side", "strike", "kospi", "oi", "chg", "x", "cum", "share", "act", "mean", "conf", "delta")}
                                     for x in (analysis.get("strikes") or []) + (analysis.get("weekly_strikes") or [])]
+        pk["analyst"]["oi_concentration"] = [{k_: x[k_] for k_ in ("side", "strike", "kospi", "oi", "fx", "share", "who", "mean")}
+                                             for x in analyst.oi_reads(analysis.get("oi_map") or [], 4)]
         cy_ = analysis.get("cycle") or {}
         pk["analyst"]["option_cycle"] = {k_: cy_.get(k_) for k_ in ("start", "now", "prev_start", "prev_end", "prev", "daily")}
     pkey = env("AI_API_KEY")
