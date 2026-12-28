@@ -363,9 +363,22 @@ def run(date_arg=None):
         unconfirmed.append("외국인 옵션 방향")
     oym = option_month(today)
     products, names = {}, {"monthly": f"월물 {int(oym[4:])}월", "weekly_thu": "위클리 목", "weekly_mon": "위클리 월"}
+    past = today < last_closed_day()  # 지난 날짜를 다시 만드는 중이면 LS 전광판은 오늘 값이라 쓰지 않는다
     try:
-        mrows = collect.parse_board(collect.fetch_board(ls, oym, CFG["ls"]["option_board"]["monthly_gubun"]))
-        store.save_options(edate, "monthly", "LS", mrows)
+        if past and krx:
+            k1 = collect.pick_series(collect.krx_option_rows(krx.get("options", edate), CFG["krx"]), "monthly", oym)[0]
+            k0 = collect.pick_series(collect.krx_option_rows(krx.get("options", calc.ds(calc.prev_trading(today, HOL))), CFG["krx"]), "monthly", oym)[0]
+            if not k1:
+                raise RuntimeError("KRX에 그날 월물 자료가 없어요")
+            prev_oi = {(r["side"], r["strike"]): r["oi"] for r in k0}
+            mrows = [{"side": r["side"], "strike": r["strike"], "kospi": r["strike"] * ratio, "oi": r["oi"],
+                      "chg": r["oi"] - prev_oi.get((r["side"], r["strike"]), r["oi"]), "volume": r["volume"],
+                      "price": r.get("close"), "code": "", "delta": None, "iv": None} for r in k1]
+            src = "KRX"
+        else:
+            mrows = collect.parse_board(collect.fetch_board(ls, oym, CFG["ls"]["option_board"]["monthly_gubun"]))
+            src = "LS"
+        store.save_options(edate, "monthly", src, mrows)
         products["monthly"] = calc.options_product(mrows, t["kospi200"], ratio, foreign, R, basis="합계 기준")
     except Exception as e:  # noqa: BLE001
         products["monthly"] = None
@@ -453,6 +466,8 @@ def run(date_arg=None):
         for r in board:
             alloc_rows[r["side"]].append(dict(r, product="monthly"))
         try:
+            if past:
+                raise RuntimeError("지난 날짜는 위클리 당일 전광판이 없어 건너뜀")
             wls = collect.parse_board(collect.fetch_board(ls, "", "W"))
             for r in wls:
                 if abs(r["strike"] / t["kospi200"] - 1) <= 0.12:
@@ -621,12 +636,42 @@ def run(date_arg=None):
         print(" -", n)
 
 
+def last_closed_day():
+    """지금(한국 시간) 기준으로 장 마감 자료가 나온 가장 최근 거래일.
+    깃허브 예약 실행은 몇 시간씩 늦게 돌 수 있어서, 실행 시각이 아니라 이 날짜를 기준으로 리포트를 만든다."""
+    now = now_kst()
+    d = now.date()
+    if now.hour * 60 + now.minute < 16 * 60 + 10:  # 파생 마감(15:45) 뒤 자료가 정리되는 16:10 전이면 전 거래일
+        d -= dt.timedelta(days=1)
+    while not calc.is_trading(d, HOL):
+        d -= dt.timedelta(days=1)
+    return d
+
+
+def missing_days(target):
+    """마지막으로 만든 리포트 다음 날부터 target까지 빠진 거래일(최대 10일)."""
+    last = None
+    try:
+        last = calc.d(json.loads((DOCS / "report.json").read_text(encoding="utf-8")).get("asof", "")[:8])
+    except Exception:  # noqa: BLE001
+        pass
+    if not last or last >= target:
+        return [] if last and last >= target else [target]
+    days, d = [], last + dt.timedelta(days=1)
+    while d <= target:
+        if calc.is_trading(d, HOL):
+            days.append(d)
+        d += dt.timedelta(days=1)
+    return days[-10:]
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--sample", action="store_true")
     ap.add_argument("--probe", action="store_true")
     ap.add_argument("--hist", action="store_true")
     ap.add_argument("--date", help="YYYYMMDD (다시 돌릴 날짜)")
+    ap.add_argument("--dates", help="YYYYMMDD,YYYYMMDD,... 여러 날짜를 차례로")
     a = ap.parse_args()
     try:
         if a.sample:
@@ -635,8 +680,20 @@ def main():
             run_probe()
         elif a.hist:
             run_hist()
-        else:
+        elif a.dates:
+            for x in [y.strip() for y in a.dates.split(",") if y.strip()]:
+                print("=== 날짜", x)
+                run(x)
+        elif a.date:
             run(a.date)
+        else:
+            target = last_closed_day()
+            todo = missing_days(target)
+            if not todo:
+                print("이미 반영됨:", calc.ds(target))
+            for d_ in todo:
+                print("=== 날짜", calc.ds(d_))
+                run(calc.ds(d_))
     except SystemExit:
         raise
     except Exception:  # noqa: BLE001
