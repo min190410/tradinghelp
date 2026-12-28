@@ -363,13 +363,18 @@ def run(date_arg=None):
         unconfirmed.append("외국인 옵션 방향")
     oym = option_month(today)
     products, names = {}, {"monthly": f"월물 {int(oym[4:])}월", "weekly_thu": "위클리 목", "weekly_mon": "위클리 월"}
-    past = today < last_closed_day()  # 지난 날짜를 다시 만드는 중이면 LS 전광판은 오늘 값이라 쓰지 않는다
+    # LS 전광판은 '지금' 값이라, 그날 장 마감(15:45) 이후 같은 날 안에 돌 때만 그날 값이다.
+    # 그 밖(지난 날짜 다시 만들기, 다음 날 아침·장중 실행)에는 KRX 그날 확정값을 쓴다.
+    nk = now_kst()
+    past = not (nk.date() == today and nk.hour * 60 + nk.minute >= 15 * 60 + 45)
     try:
         if past and krx:
             k1 = collect.pick_series(collect.krx_option_rows(krx.get("options", edate), CFG["krx"]), "monthly", oym)[0]
             k0 = collect.pick_series(collect.krx_option_rows(krx.get("options", calc.ds(calc.prev_trading(today, HOL))), CFG["krx"]), "monthly", oym)[0]
             if not k1:
-                raise RuntimeError("KRX에 그날 월물 자료가 없어요")
+                # 아직 KRX 확정값이 안 올라왔으면 리포트를 쓰지 않고 끝낸다 → 다음 예약 실행이 다시 채운다
+                print(f"KRX에 {edate} 월물 확정값이 아직 없어 다음 실행으로 미뤄요")
+                raise SystemExit(0)
             prev_oi = {(r["side"], r["strike"]): r["oi"] for r in k0}
             mrows = [{"side": r["side"], "strike": r["strike"], "kospi": r["strike"] * ratio, "oi": r["oi"],
                       "chg": r["oi"] - prev_oi.get((r["side"], r["strike"]), r["oi"]), "volume": r["volume"],
